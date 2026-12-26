@@ -2,13 +2,15 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { exportProjects } from "./export-projects.js";
 import { stepLimit } from "../src/agent.js";
-import { defaultModel, parseProvider } from "../src/model.js";
+import { defaultModel, parseProvider, openRouterKey } from "../src/model.js";
 
 export const datasets = new Map([
   ["projects", "projects"],
   ["terminal", "bench/tasks"],
   ["terminal-bench", "terminal-bench@2.0"],
   ["swebench", "swebench-verified@1.0"],
+  ["swebench-pro", "swebenchpro@1.0"],
+  ["swebench-multilingual", "swebench_multilingual@1.0"],
   ["aider", "aider-polyglot@1.0"],
 ]);
 
@@ -29,6 +31,9 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
     throw new Error("Harbor uses native job reports and task timeouts. See bench/README.md.");
   }
   const provider = parseProvider(options.provider);
+  // Catch a missing key before Harbor downloads images or schedules hundreds
+  // of trials. The worker reads the key separately for inference.
+  if (provider === "openrouter" && !options.oracle) openRouterKey();
   const name = options.model || defaultModel(provider);
   const route =
     provider === "openrouter" ? (options.route ?? (options.model ? "" : "inworld")) : "";

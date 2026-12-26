@@ -2,7 +2,8 @@ import {
   createOpenAICompatible,
   type OpenAICompatibleProviderSettings,
 } from "@ai-sdk/openai-compatible";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 
 export type Provider = "ollama" | "openrouter";
 
@@ -22,13 +23,17 @@ interface ModelOptions {
   route?: string;
 }
 
+export function openRouterKey() {
+  // Read just this setting without exporting the whole file to child processes.
+  const key = process.env.OPENROUTER_API_KEY ||
+    (existsSync(".env") && parseEnv(readFileSync(".env", "utf8")).OPENROUTER_API_KEY);
+  if (!key) throw new Error("Set OPENROUTER_API_KEY in .env or the environment.");
+  return key;
+}
+
 function connection(provider: Provider) {
-  if (provider === "openrouter") {
-    if (!process.env.OPENROUTER_API_KEY && existsSync(".env")) process.loadEnvFile();
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) throw new Error("Set OPENROUTER_API_KEY in .env or the environment.");
-    return { baseURL: "https://openrouter.ai/api/v1", apiKey };
-  }
+  if (provider === "openrouter")
+    return { baseURL: "https://openrouter.ai/api/v1", apiKey: openRouterKey() };
 
   const host = process.env.OLLAMA_HOST || "127.0.0.1:11434";
   const url = new URL(host.includes("://") ? host : `http://${host}`);

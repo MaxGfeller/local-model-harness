@@ -44,16 +44,18 @@ async function main() {
   --suite terminal          Local Docker tasks using Harbor
   --suite terminal-bench    Terminal-Bench 2.0 via Harbor
   --suite swebench|aider    SWE-bench Verified or Aider Polyglot via Harbor
+  --suite swebench-pro|swebench-multilingual   Additional Harbor repository tasks
   --oracle                  Run Harbor reference solutions without a model
-  --list                    List tasks offline
+  --list                    List local tasks or print a registry dataset ID offline
   --provider openrouter|ollama  Defaults to OpenRouter (paid)
   --route SLUG              Pin OpenRouter endpoint (default inworld)
   --model NAME              Override Muse Glimmer 1.5
   --max-steps N             Per turn, default 500
   --timeout SECONDS         File-only task timeout, default 600
   --repeat N                Repeat the selected suite
-  --resume REPORT.json      Continue a partial run with the same flags
-  --compare REPORT.json     Compare against a matching previous run`);
+  --resume REPORT.json      Continue a file-only run with the same flags
+  --compare REPORT.json     Compare against a file-only run
+Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
   // Existing project/stage selections and JSON reports belong to the file-only suite.
   const legacy = values.task?.some((id) => id.includes("/")) || values.resume || values.compare;
   const suite = values.suite ?? (legacy ? "full" : "projects");
