@@ -1,3 +1,4 @@
+import { measure, totals, type Call } from "../bench/metrics.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { projects } from "../bench/projects/index.js";
@@ -27,4 +28,30 @@ test("guest code cannot import host modules or run forever", async () => {
     const grade = await verify({ "index.js": source }, [["isolation", {}, 1]]);
     assert.equal(grade.passed, 0);
   }
+});
+
+test("stream traces distinguish cached input, output, reasoning and unknown counters", async () => {
+  const calls: Call[] = [];
+  const stream = measure(calls).createStreamExtractor();
+  stream.processChunk({ provider: "example", choices: [{ delta: { reasoning: "private" } }] });
+  stream.processChunk({
+    usage: {
+      prompt_tokens: 100,
+      prompt_tokens_details: { cached_tokens: 78 },
+      completion_tokens: 15,
+      completion_tokens_details: { reasoning_tokens: 7 },
+      cost: 0.01,
+    },
+  });
+  stream.buildMetadata();
+  assert.deepEqual(totals(calls), {
+    input: 100,
+    cached: 78,
+    uncached: 22,
+    output: 15,
+    reasoning: 7,
+    usd: 0.01,
+  });
+  assert.ok(!JSON.stringify(calls).includes("private"));
+  assert.equal(totals([...calls, {}]).uncached, null);
 });

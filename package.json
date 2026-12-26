@@ -11,7 +11,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
-    "start": "tsx src/cli.ts"
+    "start": "tsx src/cli.ts",
+    "benchmark": "tsx bench/cli.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "2",
