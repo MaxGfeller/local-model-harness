@@ -17,9 +17,15 @@ importers:
       '@openharness/core':
         specifier: 0.7.0
         version: 0.7.0(zod@4.6.7)
+      ai:
+        specifier: '6'
+        version: 6.0.353(zod@4.6.7)
       chalk:
         specifier: '5'
         version: 5.6.2
+      zod:
+        specifier: '4'
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: '22'
