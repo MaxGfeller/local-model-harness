@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { AISDKError } from "ai";
 import { defaultModel, parseProvider } from "../src/model.js";
+import { marathon } from "./marathon.js";
 import { projects } from "./projects/index.js";
 import { compare, completedPrefix, summary, type Report } from "./report.js";
 import { runTask } from "./run.js";
@@ -33,7 +34,7 @@ async function main() {
     },
   });
   if (values.help)
-    return console.log(`pnpm benchmark [--suite full|quick|long] [--task project/name ...]
+    return console.log(`pnpm benchmark [--suite full|quick|long|marathon] [--task project/name ...]
   --list                    List tasks offline
   --provider openrouter|ollama  Defaults to OpenRouter (paid)
   --route SLUG              Pin OpenRouter endpoint (default inworld)
@@ -42,7 +43,8 @@ async function main() {
   --repeat N                Repeat the selected suite
   --resume REPORT.json      Continue a partial run with the same flags
   --compare REPORT.json     Compare against a matching previous run`);
-  const all = projects.flatMap(tasksFor);
+  const full = projects.flatMap(tasksFor);
+  const all = [...full, marathon()];
   if (values.list)
     return console.table(
       all.map((t) => ({
@@ -52,9 +54,10 @@ async function main() {
       })),
     );
   const suites = {
-    full: all,
+    full,
+    marathon: [marathon()],
     quick: projects.map((project) => tasksFor(project)[0]!),
-    long: all.filter((t) => t.turns.length > 1),
+    long: full.filter((t) => t.turns.length > 1),
   };
   const tasks =
     values.task?.map((id) => {

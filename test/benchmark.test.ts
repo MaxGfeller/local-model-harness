@@ -1,3 +1,4 @@
+import { marathon, marathonSolution } from "../bench/marathon.js";
 import { compare, completedPrefix } from "../bench/report.js";
 import { measure, totals, type Call } from "../bench/metrics.js";
 import assert from "node:assert/strict";
@@ -95,4 +96,14 @@ test("resuming keeps ordinary failures and paired timing excludes regressions", 
     pairedPasses: 1,
     medianDeltaMs: 3,
   });
+});
+
+test("warehouse integration exercises two independent packages in one conversation", async () => {
+  const task = marathon();
+  assert.equal(task.turns.length, 11);
+  const checks = task.turns.at(-1)!.checks;
+  const solution = marathonSolution();
+  assert.deepEqual((await verify(solution, checks)).failures, []);
+  const withoutIntegration = { ...solution, "index.js": task.files["index.js"]! };
+  assert.equal((await verify(withoutIntegration, checks)).failures.length, 4);
 });
