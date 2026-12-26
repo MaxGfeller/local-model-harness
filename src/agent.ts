@@ -1,27 +1,82 @@
 import { Agent, Session, type ApproveFn } from "@openharness/core";
-import type { LanguageModel } from "ai";
+import type { LanguageModel, ToolSet } from "ai";
+import { bashTool, hostBash, type RunCommand } from "./bash.js";
 import { createWorkspaceTools } from "./workspace.js";
 
-const systemPrompt = `You are a coding assistant working in the user's local project.
-Use relative paths. List files to orient yourself and read files before changing them.
+export function stepLimit(value = process.env.HARNESS_MAX_STEPS ?? "500") {
+  const limit = Number(value);
+  if (!Number.isSafeInteger(limit) || limit < 1)
+    throw new Error("Expected a positive integer for max steps.");
+  return limit;
+}
+
+const instructions = `You are a coding assistant. Inspect relevant code before changing it.
 Prefer small exact edits. Line numbers in readFile results are not part of the file.
 Only delete files when explicitly asked. If a change is denied, respect that choice.
-Check tool results before claiming success. You cannot run commands or tests.
-Keep replies concise and summarize what changed.`;
+Check tool results before claiming success. Keep replies concise and summarize what changed.`;
 
-/** One in-memory conversation. OpenHarness owns tool execution and follow-up steps. */
-export function createSession(directory: string, model: LanguageModel, confirmChange: ApproveFn) {
+function session(
+  model: LanguageModel,
+  tools: ToolSet,
+  approve: ApproveFn,
+  maxSteps: number,
+  context: string,
+) {
   const agent = new Agent({
     name: "local",
     model,
-    systemPrompt,
-    tools: createWorkspaceTools(directory),
-    maxSteps: 20,
-    // The CLI may be launched from a different project than the selected workspace.
+    tools,
+    maxSteps,
+    approve,
+    systemPrompt: instructions + "\n" + context,
+    // Never load project instructions from the launch directory into another workspace.
     instructions: false,
-    approve: (call) =>
-      call.toolName === "readFile" || call.toolName === "listFiles" || confirmChange(call),
   });
-
   return new Session({ agent });
+}
+
+export function createSession(
+  directory: string,
+  model: LanguageModel,
+  confirm: ApproveFn,
+  maxSteps = stepLimit(),
+) {
+  return session(
+    model,
+    { ...createWorkspaceTools(directory), bash: bashTool(hostBash(directory)) },
+    (call) => call.toolName === "readFile" || call.toolName === "listFiles" || confirm(call),
+    maxSteps,
+    "Work in the selected project. Use Bash for commands and run relevant tests to verify changes.",
+  );
+}
+
+// The original QuickJS grader auto-approves workspace changes. It must never
+// receive a host shell, even if the interactive toolset grows.
+export function createFixtureSession(
+  directory: string,
+  model: LanguageModel,
+  maxSteps = stepLimit(),
+) {
+  return session(
+    model,
+    createWorkspaceTools(directory),
+    () => true,
+    maxSteps,
+    "Use relative paths. List files to orient yourself. Only file tools are available in this fixture.",
+  );
+}
+
+/** Harbor executes every action remotely. Never register host file tools here. */
+export function createTerminalSession(
+  model: LanguageModel,
+  execute: RunCommand,
+  maxSteps = stepLimit(),
+) {
+  return session(
+    model,
+    { bash: bashTool(execute) },
+    () => true,
+    maxSteps,
+    "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.",
+  );
 }

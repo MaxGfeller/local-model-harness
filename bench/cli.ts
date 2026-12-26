@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { AISDKError } from "ai";
+import { stepLimit } from "../src/agent.js";
 import { defaultModel, parseProvider } from "../src/model.js";
 import { marathon } from "./marathon.js";
 import { projects } from "./projects/index.js";
@@ -26,6 +27,7 @@ async function main() {
       suite: { type: "string", default: "full" },
       task: { type: "string", multiple: true },
       repeat: { type: "string", default: "1" },
+      "max-steps": { type: "string" },
       timeout: { type: "string", default: "600" },
       resume: { type: "string" },
       compare: { type: "string" },
@@ -39,6 +41,7 @@ async function main() {
   --provider openrouter|ollama  Defaults to OpenRouter (paid)
   --route SLUG              Pin OpenRouter endpoint (default inworld)
   --model NAME              Override Muse Glimmer 1.5
+  --max-steps N             Per turn, default 500
   --timeout SECONDS         Per task, default 600
   --repeat N                Repeat the selected suite
   --resume REPORT.json      Continue a partial run with the same flags
@@ -75,6 +78,7 @@ async function main() {
       provider === "openrouter"
         ? (values.route ?? (values.model ? undefined : "inworld"))
         : undefined,
+    maxSteps: stepLimit(values["max-steps"]),
     timeoutSeconds: positive(values.timeout),
   };
   const fingerprint = createHash("sha256")

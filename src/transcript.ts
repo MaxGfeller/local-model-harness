@@ -22,6 +22,8 @@ function diffLine(value: unknown, prefix: string) {
 }
 
 function toolLabel({ toolName, input }: ToolCallInfo) {
+  if (toolName === "bash")
+    return "bash  " + plain(String((input as { command?: string })?.command));
   const args = input as { filePath?: string; dirPath?: string };
   const path = replaceControlCharacters(String(args?.filePath ?? args?.dirPath ?? "."));
   return `${toolName}  ${chalk.bold(path)}`;
@@ -29,6 +31,15 @@ function toolLabel({ toolName, input }: ToolCallInfo) {
 
 export function changePreview(call: ToolCallInfo) {
   const args = call.input as Record<string, unknown>;
+  if (call.toolName === "bash") {
+    const warning = "Host Bash · can access files outside this project and the network";
+    const question = "Run this command?  y yes  ·  n no  ·  Esc cancel turn";
+    return new Text(
+      [chalk.yellow.bold(warning), plain(String(args.command)), chalk.yellow(question)].join("\n"),
+      1,
+      1,
+    );
+  }
   const lines = [chalk.yellow("◆ ") + toolLabel(call)];
   if (call.toolName === "editFile") {
     if (args.replaceAll) lines.push(chalk.yellow("  Replace all occurrences"));
@@ -92,6 +103,25 @@ export class Transcript extends Container {
       case "tool.error": {
         const call = this.calls.get(event.toolCallId);
         if (!call) break;
+        if (event.toolName === "bash" && event.type === "tool.done") {
+          const { exitCode, stdout, stderr } = event.output as {
+            exitCode: number;
+            stdout: string;
+            stderr: string;
+          };
+          const status = exitCode === 0 ? chalk.green("✓ ") : chalk.red("× ");
+          const tail = plain([stdout, stderr].filter(Boolean).join("\n"))
+            .trim()
+            .split("\n")
+            .slice(-8)
+            .join("\n")
+            .slice(-1200);
+          call.row.setText(
+            status + call.label + muted("  exit " + exitCode) + (tail ? "\n" + muted(tail) : ""),
+          );
+          this.calls.delete(event.toolCallId);
+          break;
+        }
         // Some file tools report a failed operation as a structured result.
         const error =
           event.type === "tool.error" ? event.error : (event.output as { error?: string })?.error;

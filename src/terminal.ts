@@ -21,7 +21,12 @@ const commands = [
   { name: "exit", description: "Close the harness" },
 ];
 
-export function startTerminal(directory: string, provider: Provider, modelName: string) {
+export function startTerminal(
+  directory: string,
+  provider: Provider,
+  modelName: string,
+  maxSteps: number,
+) {
   const model = createModel(provider, modelName);
   const ui = new TuiMainScreen(new ProcessTerminal());
   const transcript = new Transcript();
@@ -39,7 +44,7 @@ export function startTerminal(directory: string, provider: Provider, modelName: 
 
   let turn: AbortController | undefined;
   let answer: ((allowed: boolean) => void) | undefined;
-  let session = createSession(directory, model, confirmChange);
+  let session = createSession(directory, model, confirmChange, maxSteps);
 
   function showEditor() {
     controls.clear();
@@ -97,7 +102,7 @@ export function startTerminal(directory: string, provider: Provider, modelName: 
       for await (const event of session.send(prompt, { signal: controller.signal })) {
         if (controller.signal.aborted || event.type === "reasoning.delta") continue;
         if (event.type === "step.start")
-          loader.setMessage(`Step ${event.stepNumber}  ·  Esc cancel`);
+          loader.setMessage(`Step ${event.stepNumber}/${maxSteps}  ·  Esc cancel`);
         if (event.type === "retry") loader.setMessage(`Retry ${event.attempt}  ·  Esc cancel`);
         transcript.append(event);
         ui.requestRender();
@@ -119,7 +124,7 @@ export function startTerminal(directory: string, provider: Provider, modelName: 
     if (!prompt || turn) return;
     if (prompt === "/exit") return ui.stop();
     if (prompt === "/clear") {
-      session = createSession(directory, model, confirmChange);
+      session = createSession(directory, model, confirmChange, maxSteps);
       transcript.clear();
       ui.requestRender();
       return;
