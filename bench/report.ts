@@ -5,6 +5,7 @@ export interface Report {
   config: Config;
   fingerprint: string;
   revision: string;
+  resumedFrom?: string;
   planned: number;
   results: Result[];
 }
@@ -30,10 +31,32 @@ export function summary(rows: Result[]) {
     medianFirstActionMs: median(rows.flatMap((row) => row.firstActionMs ?? [])),
     elapsedMs: rows.reduce((n, row) => n + row.elapsedMs, 0),
     calls: calls.length,
+    missingUsage: calls.filter((call) => call.input == null || call.output == null).length,
+    reportedUsd: Number(calls.reduce((n, call) => n + (call.usd ?? 0), 0).toFixed(8)),
+    resultBytes: rows
+      .flatMap((row) => row.actions)
+      .reduce((n, action) => n + (action.resultBytes ?? 0), 0),
     tools: rows.reduce((n, row) => n + row.actions.length, 0),
     toolErrors: rows.reduce((n, row) => n + row.toolErrors, 0),
     ...totals(calls),
   };
+}
+
+/** Retain completed outcomes, including failures. Only retry an unfinished
+ * task or a provider error. Retrying ordinary failures would bias the score. */
+export function completedPrefix(report: Report, fingerprint: string, ids: string[]) {
+  if (
+    report.fingerprint !== fingerprint ||
+    report.planned !== ids.length ||
+    report.results.length > ids.length ||
+    report.results.some((r, i) => r.task !== ids[i])
+  ) {
+    throw new Error("Task sequence or benchmark settings differ.");
+  }
+  const rows = [...report.results];
+  if (rows.at(-1)?.status === "error") rows.pop();
+  if (rows.some((r) => r.status === "error")) throw new Error("Invalid interrupted run.");
+  return rows;
 }
 
 /** Compare the same tasks, including failures. Time deltas only use pairs

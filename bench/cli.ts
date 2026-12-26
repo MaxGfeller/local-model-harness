@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { AISDKError } from "ai";
 import { defaultModel, parseProvider } from "../src/model.js";
 import { projects } from "./projects/index.js";
-import { compare, summary, type Report } from "./report.js";
+import { compare, completedPrefix, summary, type Report } from "./report.js";
 import { runTask } from "./run.js";
 import { tasksFor } from "./scenario.js";
 
@@ -26,6 +26,7 @@ async function main() {
       task: { type: "string", multiple: true },
       repeat: { type: "string", default: "1" },
       timeout: { type: "string", default: "600" },
+      resume: { type: "string" },
       compare: { type: "string" },
       list: { type: "boolean" },
       help: { type: "boolean", short: "h" },
@@ -39,6 +40,7 @@ async function main() {
   --model NAME              Override Muse Glimmer 1.5
   --timeout SECONDS         Per task, default 600
   --repeat N                Repeat the selected suite
+  --resume REPORT.json      Continue a partial run with the same flags
   --compare REPORT.json     Compare against a matching previous run`);
   const all = projects.flatMap(tasksFor);
   if (values.list)
@@ -75,32 +77,44 @@ async function main() {
   const fingerprint = createHash("sha256")
     .update(JSON.stringify({ tasks, config, repeat, grader: 1 }))
     .digest("hex");
-  const previous: Report | undefined =
-    values.compare && values.compare.length
-      ? JSON.parse(await readFile(values.compare, "utf8"))
-      : undefined;
-  if (previous && previous.fingerprint !== fingerprint)
-    throw new Error("Baseline settings or fixtures differ.");
+  const ids = Array.from({ length: tasks.length * repeat }, (_, i) => tasks[i % tasks.length]!.id);
+  async function load(path: string): Promise<Report> {
+    return JSON.parse(await readFile(path, "utf8"));
+  }
+  const previous = values.compare ? await load(values.compare) : undefined;
+  if (previous && completedPrefix(previous, fingerprint, ids).length !== ids.length) {
+    throw new Error("Incomplete baseline. Resume it before comparing.");
+  }
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
   const revision = git("rev-parse", "HEAD") + (git("status", "--porcelain") ? "-dirty" : "");
-  const report: Report = {
-    config,
-    fingerprint,
-    revision,
-    planned: tasks.length * repeat,
-    results: [],
-  };
+  const report: Report = { config, fingerprint, revision, planned: ids.length, results: [] };
+  if (values.resume) {
+    const partial = await load(values.resume);
+    report.results = completedPrefix(partial, fingerprint, ids);
+    if (report.results.length === ids.length) throw new Error("This run already finished.");
+    if (
+      !/^[a-f0-9]{40}$/.test(partial.revision) ||
+      git("diff", "--name-only", partial.revision, "--", "src", "pnpm-lock.yaml") ||
+      git("ls-files", "--others", "--exclude-standard", "--", "src")
+    ) {
+      throw new Error("Resume requires an unchanged harness and a clean original revision.");
+    }
+    report.resumedFrom = values.resume;
+    if (report.results.some((row) => row.status !== "pass")) process.exitCode = 1;
+    console.log("Reusing " + report.results.length + " completed tasks.");
+  }
   await mkdir("bench-results", { recursive: true });
   const path = "bench-results/" + new Date().toISOString().replaceAll(":", "-") + ".json";
   console.log(
     `${provider} / ${config.model} / ${config.route ?? "default route"} · ${report.planned} tasks · ${path}`,
   );
-  for (let i = 0; i < report.planned; i++) {
+  for (let i = report.results.length; i < report.planned; i++) {
     const task = tasks[i % tasks.length]!;
     const row = await runTask(task, config);
     report.results.push(row);
     const stats = summary(report.results);
-    await writeFile(path, JSON.stringify({ ...report, summary: stats }, null, 2));
+    await writeFile(path + ".tmp", JSON.stringify({ ...report, summary: stats }, null, 2));
+    await rename(path + ".tmp", path);
     const failures = row.turns.flatMap((t) => t.failures).join(", ");
     console.log(
       `[${i + 1}/${report.planned}] ${row.status.padEnd(7)} ${task.id.padEnd(24)} ${(row.elapsedMs / 1000).toFixed(1)}s · ${row.calls.length} calls · ${row.output ?? "?"} out · ${row.toolErrors} tool errors  ${row.error ?? failures}`,

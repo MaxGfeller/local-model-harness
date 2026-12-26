@@ -1,3 +1,4 @@
+import { compare, completedPrefix } from "../bench/report.js";
 import { measure, totals, type Call } from "../bench/metrics.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -54,4 +55,44 @@ test("stream traces distinguish cached input, output, reasoning and unknown coun
   });
   assert.ok(!JSON.stringify(calls).includes("private"));
   assert.equal(totals([...calls, {}]).uncached, null);
+});
+
+test("resuming keeps ordinary failures and paired timing excludes regressions", () => {
+  const row = (task: string, status: string, elapsedMs: number) => ({
+    task,
+    status,
+    elapsedMs,
+    peakRss: 0,
+    retries: 0,
+    turns: [],
+    actions: [],
+    calls: [],
+    changed: [],
+    firstActionMs: undefined,
+    firstChangeMs: undefined,
+    error: undefined,
+    toolErrors: 0,
+    ...totals([]),
+  });
+  const before = {
+    config: { provider: "openrouter" as const, model: "test", timeoutSeconds: 10 },
+    fingerprint: "suite",
+    revision: "test",
+    planned: 3,
+    results: [row("a", "fail", 4), row("b", "pass", 15), row("c", "pass", 55)],
+  };
+  const partial = { ...before, results: [row("a", "fail", 4), row("b", "error", 1)] };
+  assert.deepEqual(completedPrefix(partial, "suite", ["a", "b", "c"]), before.results.slice(0, 1));
+  assert.throws(() => completedPrefix(partial, "changed", ["a", "b", "c"]));
+  assert.throws(() => compare(partial, before));
+  const after = {
+    ...before,
+    results: [row("a", "pass", 9), row("b", "pass", 18), row("c", "timeout", 1)],
+  };
+  assert.deepEqual(compare(before, after), {
+    gains: ["a"],
+    regressions: ["c"],
+    pairedPasses: 1,
+    medianDeltaMs: 3,
+  });
 });
