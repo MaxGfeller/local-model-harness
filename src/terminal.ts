@@ -12,7 +12,7 @@ import {
 import { AISDKError } from "ai";
 import type { ToolCallInfo } from "@openharness/core";
 import { createSession } from "./agent.js";
-import { createModel } from "./model.js";
+import { createModel, type Provider } from "./model.js";
 import { accent, editorTheme, muted } from "./theme.js";
 import { changePreview, Transcript } from "./transcript.js";
 
@@ -21,8 +21,8 @@ const commands = [
   { name: "exit", description: "Close the harness" },
 ];
 
-export function startTerminal(directory: string, modelName: string) {
-  const model = createModel(modelName);
+export function startTerminal(directory: string, provider: Provider, modelName: string) {
+  const model = createModel(provider, modelName);
   const ui = new TuiMainScreen(new ProcessTerminal());
   const transcript = new Transcript();
   const controls = new Container();
@@ -31,7 +31,7 @@ export function startTerminal(directory: string, modelName: string) {
 
   const title =
     accent.bold("◆ Local Harness") +
-    muted("  /  Ollama  /  ") +
+    muted(`  /  ${provider}  /  `) +
     replaceControlCharacters(modelName);
   ui.addChild(new Text(title + "\n" + muted(replaceControlCharacters(directory)), 1, 1));
   ui.addChild(transcript);

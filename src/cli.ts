@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 import { realpathSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { defaultModel } from "./model.js";
+import { defaultModel, parseProvider } from "./model.js";
 import { startTerminal } from "./terminal.js";
 
-const usage = `Usage: pnpm start [directory] [--model <ollama-model>]
+const usage = `Usage: pnpm start [directory] [--provider ollama|openrouter] [--model <name>]
 
-Defaults to the current directory and ${defaultModel}.
+Defaults to the current directory and Ollama (${defaultModel("ollama")}).
 Set OLLAMA_MODEL or OLLAMA_HOST to override the defaults.`;
 
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+      provider: { type: "string", default: "ollama" },
       model: { type: "string", short: "m" },
       help: { type: "boolean", short: "h" },
     },
@@ -24,7 +25,8 @@ function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error("Run the harness in an interactive terminal.");
   }
-  startTerminal(directory, values.model ?? process.env.OLLAMA_MODEL ?? defaultModel);
+  const provider = parseProvider(values.provider);
+  startTerminal(directory, provider, values.model ?? defaultModel(provider));
 }
 
 try {

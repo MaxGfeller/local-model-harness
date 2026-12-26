@@ -20,7 +20,9 @@ pnpm start ~/projects/my-app --model gpt-oss:20b
 
 The model defaults to `muse-glimmer-1.5:latest`. Set `OLLAMA_MODEL` to change the default or pass `--model` for one session. Muse Glimmer uses low reasoning effort to keep tool calls responsive. Other models use their defaults.
 
-The client connects to Ollama at `http://127.0.0.1:11434/v1`. A custom `OLLAMA_HOST` changes where prompts and file contents go. Use a local server and a locally installed model to keep them on your machine.
+For hosted inference, set `OPENROUTER_API_KEY` in the environment or in the ignored `.env` file, then use `pnpm start --provider openrouter`. This sends prompts and tool results to OpenRouter and its inference provider. The hosted default is `meta/muse-glimmer-1.5` with low reasoning effort and a 4,096-token output limit per call.
+
+The local client connects to Ollama at `http://127.0.0.1:11434/v1`. A custom `OLLAMA_HOST` changes where prompts and file contents go. Use a local server and a locally installed model to keep them on your machine.
 
 ## Work with the agent
 
@@ -37,7 +39,7 @@ Try asking “List the files here, read the README and suggest one small improve
 
 The agent can list directories and read files automatically. It asks before each write, exact-text edit or single-file deletion. Writes can overwrite an entire file. Cancelling a turn leaves completed changes on disk.
 
-Use a trusted workspace. The tools reject paths outside it, links, special files and access to `.git` contents. These checks run in the CLI process and do not provide OS-level isolation. Other files, including ignored files such as `.env`, can be read. The agent has no shell or recursive deletion tool.
+Use a trusted workspace. The tools reject paths outside it, links, special files and access to `.git` contents. These checks run in the CLI process and do not provide OS-level isolation. The tools block `.env` and `.env.*`. Other ignored files can be read. The agent has no shell or recursive deletion tool.
 
 Conversations live in memory. Each turn can use up to 20 model steps. Use `/clear` if a long conversation fills the model's context window.
 

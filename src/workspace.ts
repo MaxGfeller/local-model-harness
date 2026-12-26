@@ -24,6 +24,9 @@ class Workspace extends NodeFsProvider {
       if (part.toLowerCase() === ".git") {
         throw new Error("Git metadata is off limits.");
       }
+      if (/^\.env(?:\.|$)/i.test(part)) {
+        throw new Error("Environment files are off limits.");
+      }
       current = join(current, part);
       const entry = lstatSync(current, { throwIfNoEntry: false });
       if (!entry) continue;

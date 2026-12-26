@@ -1,21 +1,58 @@
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import {
+  createOpenAICompatible,
+  type OpenAICompatibleProviderSettings,
+} from "@ai-sdk/openai-compatible";
+import { existsSync } from "node:fs";
 
-export const defaultModel = "muse-glimmer-1.5:latest";
+export type Provider = "ollama" | "openrouter";
 
-/** Connect directly to Ollama's chat endpoint, without a cloud provider or API key. */
-export function createModel(name: string, host = process.env.OLLAMA_HOST || "127.0.0.1:11434") {
+export function parseProvider(value: string): Provider {
+  if (value === "ollama" || value === "openrouter") return value;
+  throw new Error("Choose ollama or openrouter as the provider.");
+}
+
+export function defaultModel(provider: Provider) {
+  return provider === "openrouter"
+    ? "meta/muse-glimmer-1.5"
+    : process.env.OLLAMA_MODEL || "muse-glimmer-1.5:latest";
+}
+
+interface ModelOptions {
+  metadataExtractor?: OpenAICompatibleProviderSettings["metadataExtractor"];
+  route?: string;
+}
+
+function connection(provider: Provider) {
+  if (provider === "openrouter") {
+    if (!process.env.OPENROUTER_API_KEY && existsSync(".env")) process.loadEnvFile();
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) throw new Error("Set OPENROUTER_API_KEY in .env or the environment.");
+    return { baseURL: "https://openrouter.ai/api/v1", apiKey };
+  }
+
+  const host = process.env.OLLAMA_HOST || "127.0.0.1:11434";
   const url = new URL(host.includes("://") ? host : `http://${host}`);
   url.pathname = "/v1";
+  return { baseURL: url.href };
+}
 
-  const ollama = createOpenAICompatible({
-    name: "ollama",
-    baseURL: url.href,
+/** Both entry points share the same model settings and streaming protocol. */
+export function createModel(provider: Provider, name: string, options: ModelOptions = {}) {
+  const client = createOpenAICompatible({
+    name: provider,
+    ...connection(provider),
     includeUsage: true,
-    // Glimmer defaults to xhigh. Keep short tool calls responsive and leave
-    // other models' reasoning settings alone.
-    transformRequestBody: (body) =>
-      name.startsWith("muse-glimmer-") ? { ...body, reasoning_effort: "low" } : body,
+    metadataExtractor: options.metadataExtractor,
+    transformRequestBody: (body) => ({
+      ...body,
+      ...(provider === "openrouter" && { max_tokens: body.max_tokens ?? 4096 }),
+      // Keep Glimmer's reasoning effort comparable between local and hosted runs.
+      ...(/^(meta\/)?muse-glimmer-/.test(name) && { reasoning_effort: "low" }),
+      ...(provider === "openrouter" &&
+        options.route && {
+          provider: { only: [options.route], allow_fallbacks: false },
+        }),
+    }),
   });
-
-  return ollama.chatModel(name);
+  return client.chatModel(name);
 }

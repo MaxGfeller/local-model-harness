@@ -18,7 +18,11 @@ async function fixture(t: TestContext) {
 test("the five tools operate on the same workspace", async (t) => {
   const { root, tools } = await fixture(t);
   assert.deepEqual(Object.keys(tools).sort(), [
-    "deleteFile", "editFile", "listFiles", "readFile", "writeFile",
+    "deleteFile",
+    "editFile",
+    "listFiles",
+    "readFile",
+    "writeFile",
   ]);
   const filePath = "src/hello.txt";
   await tools.writeFile.execute!({ filePath, content: "hello world" }, options);
@@ -44,8 +48,19 @@ test("file operations reject escapes, links, Git metadata and directory deletion
   await symlink(outside, join(root, "alias"));
   await link(outside, join(root, "hardlink"));
 
-  for (const filePath of [outside, "../outside.txt", "linked/new.txt", "alias", "hardlink", ".git/config"]) {
-    await assert.rejects(async () => tools.writeFile.execute!({ filePath, content: "modified" }, options));
+  for (const filePath of [
+    outside,
+    "../outside.txt",
+    "linked/new.txt",
+    "alias",
+    "hardlink",
+    ".git/config",
+    ".env",
+    "src/.env.local",
+  ]) {
+    await assert.rejects(async () =>
+      tools.writeFile.execute!({ filePath, content: "modified" }, options),
+    );
   }
   await assert.rejects(async () => tools.readFile.execute!({ filePath: "alias" }, options));
   await assert.rejects(async () => tools.deleteFile.execute!({ filePath: "." }, options));
