@@ -55,17 +55,29 @@ Each Bash call starts in the task's initial directory. The tool keeps the start 
 
 Our eight tasks disable container networking at runtime, allow 900 seconds for the agent and 90 for verification. Harbor supplies the hidden tests after the attempt. A task earns 1 only when all final checks pass, otherwise 0. Public tasks define their own resource limits, networking and verifiers. Review third-party task images and configuration before running them on a sensitive machine.
 
+## Measuring tool output
+
+Use `--tool-output standard` or `--tool-output compact` with any suite. The CLI flag overrides `HARNESS_TOOL_OUTPUT`. The default is `standard`.
+
+| Tool | Standard | Compact |
+| --- | --- | --- |
+| Bash | First 2,000 and last 10,000 characters per stream for long output | 4 KiB of UTF-8 text shared across stdout and stderr, plus JSON framing. Retain both ends, prefer the tail and omit empty streams. Always include exit status. |
+| Read | 32 KiB of content, default 2,000 lines | 6 KiB of content, at most 120 lines plus line numbers and metadata |
+| List | 32 KiB of entries, default 2,000 entries | 6 KiB of entries, at most 48 entries plus metadata |
+
+Use the returned offset to request the next file page. For truncated Bash output, narrow the command or save the output to a file in the task. Harbor evaluates Bash only. The interactive CLI and the original file-only runner also use paginated file tools. The two policies share a prompt, tool schemas, command timeouts and step budget.
+
 ## Compare two Harbor runs
 
-1. Start with a clean commit. Run a fixed selection, for example `pnpm benchmark --suite terminal --repeat 3`. Keep the directory containing the printed job result.
-2. Change one behavior, commit and run the same command with the same provider route and machine.
+1. Start with a clean commit. Run a fixed selection, for example `pnpm benchmark --suite terminal --repeat 3 --tool-output standard`. Keep the directory containing the printed job result.
+2. Repeat with `--tool-output compact`. For a code comparison instead, leave the policy fixed and change only the revision. Use the same machine, model and provider route.
 3. Compare offline. Both arguments are directories, each containing a Harbor `result.json`.
 
 ```sh
 pnpm benchmark:compare bench-results/harbor/BEFORE bench-results/harbor/AFTER
 ```
 
-The comparison requires completed harness jobs with matching task names, checksums, repetition counts, model, provider and step limit. It rejects exceptions and missing or invalid rewards. Check the actual backend in the per-call traces separately. Look at mean reward over **all attempts** first. Per-task time averages include only successful trials. Command counts, output tokens, uncached input and reported cost average over all trials. A missing usage counter yields an unknown total. Recheck speed on Ollama before inferring local latency from hosted runs.
+The comparison requires completed harness jobs with matching task names, checksums, repetition counts, model, provider, requested route and step limit. It rejects exceptions and missing or invalid rewards. Check the actual backend in the per-call traces separately. Look at mean reward over **all attempts** first. Per-task time averages include only successful trials. The per-task changes table shows candidate minus baseline means across all trials. Command counts, tool bytes, total input, output tokens, uncached input and reported cost include failed attempts too. Tool bytes measure serialized tool results once at the OpenHarness session boundary. Input tokens include history sent again on subsequent calls. A missing usage counter yields an unknown total. Recheck speed on Ollama before inferring local latency from hosted runs.
 
 Harbor saves each job in `bench-results/harbor/<revision>-<timestamp>/`. Inspect the job's `result.json` for rewards and exceptions, each trial's `verifier/` for test output, and `agent/metrics.json` for model calls, command timings, exit codes and provider usage. Check the rewards even when the runner exits successfully. Keep logs local since third-party tests can print task data.
 
@@ -116,7 +128,7 @@ After the change, substitute the first command's report path.
 pnpm benchmark --task stock/journey --task planner/incremental --repeat 3 --compare bench-results/BASELINE.json
 ```
 
-If a run stops, pass its original flags and `--resume bench-results/PARTIAL.json` from an unchanged harness. Resume requires the original run to have started from a clean Git revision. It keeps completed failures as well as successes, restarts the interrupted task from scratch and writes a new report. Previous interrupted attempts can still incur provider charges. Keep the original file for accounting.
+If a run stops, pass its original flags and `--resume bench-results/PARTIAL.json` from an unchanged harness. Resume requires the same tool output policy and a run started from a clean Git revision. It keeps completed failures as well as successes, restarts the interrupted task from scratch and writes a new report. Previous interrupted attempts can still incur provider charges. Keep the original file for accounting.
 
 ### Reading the file-only JSON
 

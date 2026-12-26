@@ -41,6 +41,8 @@ The agent can list directories and read files automatically. It asks before each
 
 **Review each Bash command before pressing y.** It runs on your computer with your user permissions, including access to the network, secrets on disk and files outside the project. Each call starts in the selected directory with a limited environment. Commands are non-interactive and time out after 60 seconds by default, with a five-minute maximum. The model receives the exit status and bounded stdout and stderr. The UI shows the tail of the output.
 
+Try `pnpm start --tool-output compact` to limit Bash output to 4 KiB across both streams and shorten read and listing pages. The default is `standard`. Set `HARNESS_TOOL_OUTPUT` to use the same choice in the CLI and benchmarks.
+
 The dedicated file tools reject paths outside the workspace, links, special files, `.git`, `.env` and `.env.*`. These restrictions apply only to the file tools. Use a trusted workspace.
 
 Conversations live in memory. Each turn allows 500 model steps by default. One step can issue multiple tool calls. Override it with `pnpm start --max-steps 1000` or `HARNESS_MAX_STEPS`. The model's context window can fill sooner. Use `/clear` to start over.
