@@ -1,0 +1,3 @@
+Fix the intermittent stale output in our dependency-aware text builder. Reproduce it with the CLI and check the public tests. The contract is in README.md. Do not add dependencies or change the public command. Preserve the incremental build behavior, including across separate OS processes.
+
+We also need targeted builds. Accept any number of job names after the project path. Build just their transitive closure, deduplicate repeated targets and ignore broken disconnected subgraphs. With no targets build everything. Detect missing jobs and dependency cycles in the requested closure before writing anything. Report those errors to stderr with exit code 2. Keep a valid previous build usable after an error.
