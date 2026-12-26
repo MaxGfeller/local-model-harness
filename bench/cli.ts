@@ -25,7 +25,7 @@ async function main() {
       provider: { type: "string", default: "openrouter" },
       model: { type: "string" },
       route: { type: "string" },
-      suite: { type: "string", default: "full" },
+      suite: { type: "string" },
       task: { type: "string", multiple: true },
       repeat: { type: "string", default: "1" },
       "max-steps": { type: "string" },
@@ -38,8 +38,9 @@ async function main() {
     },
   });
   if (values.help)
-    return console.log(`pnpm benchmark [--suite full|quick|long|marathon] [--task project/name ...]
-  --suite projects          Original projects as single Harbor assignments
+    return console.log(`pnpm benchmark [--suite NAME] [--task NAME ...]
+  --suite projects          Six single-request Harbor tasks (default)
+  --suite full|quick|long|marathon   Original file-only benchmarks
   --suite terminal          Local Docker tasks using Harbor
   --suite terminal-bench    Terminal-Bench 2.0 via Harbor
   --suite swebench|aider    SWE-bench Verified or Aider Polyglot via Harbor
@@ -49,11 +50,14 @@ async function main() {
   --route SLUG              Pin OpenRouter endpoint (default inworld)
   --model NAME              Override Muse Glimmer 1.5
   --max-steps N             Per turn, default 500
-  --timeout SECONDS         Per task, default 600
+  --timeout SECONDS         File-only task timeout, default 600
   --repeat N                Repeat the selected suite
   --resume REPORT.json      Continue a partial run with the same flags
   --compare REPORT.json     Compare against a matching previous run`);
-  const dataset = datasets.get(values.suite);
+  // Existing project/stage selections and JSON reports belong to the file-only suite.
+  const legacy = values.task?.some((id) => id.includes("/")) || values.resume || values.compare;
+  const suite = values.suite ?? (legacy ? "full" : "projects");
+  const dataset = datasets.get(suite);
   if (dataset) {
     if (values.list) {
       if (dataset === "projects")
@@ -85,7 +89,7 @@ async function main() {
       const task = all.find((t) => t.id === id);
       if (!task) throw new Error("Unknown task " + id);
       return task;
-    }) ?? suites[values.suite as keyof typeof suites];
+    }) ?? suites[suite as keyof typeof suites];
   if (!Array.isArray(tasks) || !tasks.length) throw new Error("Unknown or empty suite.");
   const repeat = positive(values.repeat);
   const provider = parseProvider(values.provider);
