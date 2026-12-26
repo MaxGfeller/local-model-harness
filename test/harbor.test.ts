@@ -24,6 +24,7 @@ function trial(score: number, ms: number) {
         elapsedMs: ms,
         commands: 4,
         route: "same",
+        toolOutput: "standard",
         toolResultBytes: 2400,
         input: 3000,
         output: 200,
@@ -37,7 +38,13 @@ function trial(score: number, ms: number) {
 test("Harbor reports average over repeats and keep failures out of solved times", () => {
   const before = [trial(1, 800), trial(0, 100)];
   const after = [trial(1, 200), trial(1, 400)];
+  for (const row of after) row.agent_result.metadata.toolOutput = "compact";
+  before[0]!.agent_result.metadata.toolResultBytes = 2600;
   const result = compareJobs(before, after);
+  assert.equal(result.changes[0]?.toolBytes, -100);
+  assert.equal(result.changes[0]?.uncached, null);
+  assert.equal(result.averages.after.policy, "compact");
+  assert.throws(() => compareJobs(before, [after[0]!, before[1]!]), /Mixed/);
   assert.deepEqual(result.byTask, [
     { task: "example", before: 0.5, after: 1, beforeSolvedMs: 800, afterSolvedMs: 300 },
   ]);

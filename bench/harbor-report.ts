@@ -10,6 +10,7 @@ interface Trial {
       maxSteps: number;
       elapsedMs: number;
       commands: number;
+      toolOutput?: string;
       toolResultBytes?: number;
       route?: string | null;
       input?: number | null;
@@ -78,7 +79,11 @@ export function compareJobs(before: Trial[], after: Trial[]) {
     );
   }
   function summarize(trials: Trial[]) {
+    // Jobs from before the experiment always used the standard policy.
+    const modes = new Set(trials.map((t) => t.agent_result.metadata.toolOutput ?? "standard"));
+    if (modes.size !== 1) throw new Error("Mixed tool output policies in a single job.");
     return {
+      policy: [...modes][0],
       trials: trials.length,
       reward: average(trials, (t) => t.verifier_result.rewards.reward),
       commands: average(trials, (t) => t.agent_result.metadata.commands),
@@ -90,23 +95,42 @@ export function compareJobs(before: Trial[], after: Trial[]) {
     };
   }
   const tasks = [...new Set(before.map((t) => t.task_name))].sort();
-  const byTask = tasks.map((task) => {
+  const rows = tasks.map((task) => {
     const matching = (trials: Trial[]) => trials.filter((t) => t.task_name === task);
     const baseline = matching(before),
       candidate = matching(after);
-    const reward = (trials: Trial[]) => average(trials, (t) => t.verifier_result.rewards.reward);
+    const base = summarize(baseline);
+    const next = summarize(candidate);
+    // Show changes per task so one long run cannot hide smaller regressions.
+    function delta(key: "commands" | "toolBytes" | "input" | "uncached" | "output") {
+      const a = base[key], b = next[key];
+      return a == null || b == null ? null : Number((b - a).toFixed(2));
+    }
+    const change = {
+      task,
+      commands: delta("commands"),
+      toolBytes: delta("toolBytes"),
+      input: delta("input"),
+      uncached: delta("uncached"),
+      output: delta("output"),
+    };
     // A failed trial can be arbitrarily fast. Only show successful run times.
     const solvedMs = (trials: Trial[]) => {
       const solved = trials.filter((t) => t.verifier_result.rewards.reward === 1);
       return solved.length ? average(solved, (t) => t.agent_result.metadata.elapsedMs) : null;
     };
-    return {
+    const outcome = {
       task,
-      before: reward(baseline),
-      after: reward(candidate),
+      before: base.reward,
+      after: next.reward,
       beforeSolvedMs: solvedMs(baseline),
       afterSolvedMs: solvedMs(candidate),
     };
+    return { outcome, change };
   });
-  return { byTask, averages: { before: summarize(before), after: summarize(after) } };
+  return {
+    byTask: rows.map((row) => row.outcome),
+    changes: rows.map((row) => row.change),
+    averages: { before: summarize(before), after: summarize(after) },
+  };
 }
