@@ -1,0 +1,81 @@
+import { execFileSync, spawn } from "node:child_process";
+import { stepLimit } from "../src/agent.js";
+import { defaultModel, parseProvider } from "../src/model.js";
+
+export const datasets = new Map([
+  ["terminal", "bench/tasks"],
+  ["terminal-bench", "terminal-bench@2.0"],
+  ["swebench", "swebench-verified@1.0"],
+  ["aider", "aider-polyglot@1.0"],
+]);
+
+interface Options {
+  provider: string;
+  model?: string;
+  route?: string;
+  task?: string[];
+  "max-steps"?: string;
+  oracle?: boolean;
+  compare?: string;
+  resume?: string;
+  timeout?: string;
+}
+
+export async function runHarbor(dataset: string, options: Options, samples: number) {
+  if (options.compare || options.resume || options.timeout) {
+    throw new Error("Harbor uses native job reports and task timeouts. See bench/README.md.");
+  }
+  const provider = parseProvider(options.provider);
+  const name = options.model || defaultModel(provider);
+  const route =
+    provider === "openrouter" ? (options.route ?? (options.model ? "" : "inworld")) : "";
+  const maxSteps = stepLimit(options["max-steps"]);
+  const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  const args = [
+    "run",
+    "--no-project",
+    "--python",
+    "3.13",
+    "--with",
+    "harbor==0.31.0",
+    "harbor",
+    "run",
+    dataset === "bench/tasks" ? "-p" : "-d",
+    dataset,
+    "-e",
+    "docker",
+    "-n",
+    "1",
+    "-k",
+    String(samples),
+    "-o",
+    "bench-results/harbor",
+    "--job-name",
+    revision + "-" + Date.now(),
+    ...(options.oracle
+      ? ["-a", "oracle"]
+      : ["-a", "bench.harbor_agent:LocalHarness", "-m", provider + "/" + name]),
+    ...(options.task ?? []).flatMap((task) => ["-i", task]),
+  ];
+  const child = spawn("uv", args, {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      PYTHONPATH: process.cwd(),
+      PYTHONDONTWRITEBYTECODE: "1",
+      HARNESS_PROVIDER: provider,
+      HARNESS_MODEL: name,
+      HARNESS_ROUTE: route,
+      HARNESS_MAX_STEPS: String(maxSteps),
+    },
+  });
+  await new Promise<void>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      process.exitCode = code ?? 2;
+      resolve();
+    });
+  });
+}

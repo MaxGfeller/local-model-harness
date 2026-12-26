@@ -1,0 +1,5 @@
+Our nightly usage export runs out of memory on larger tenants. Fix the existing Node CLI in /app so we can pipe newline-delimited JSON into it. Keep file input working too. Run the existing tests.
+
+The input is UTF-8. Each nonblank line is an object with a nonempty string tenant, a nonempty string id and a safe integer units (credits may be negative). Group by tenant and keep only the first occurrence of each id within that tenant. Sort tenant names in ascending JS string order. Keep the existing JSON output format and print a newline. One optional argument is a file path, with '-' or no argument meaning stdin. Support CRLF and a missing final newline.
+
+Bad JSON, invalid fields or a total outside the safe integer range must fail with exit 2, no stdout, and a diagnostic containing the 1-based physical line number on stderr. Validate even duplicate records. Do not buffer the entire input. A 64 MiB stream of repeated records must run with a 32 MiB JS heap. Keep the implementation dependency-free.

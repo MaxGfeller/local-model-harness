@@ -1,0 +1,79 @@
+import { createInterface } from "node:readline";
+import { createTerminalSession, stepLimit } from "../src/agent.js";
+import type { RunCommand } from "../src/bash.js";
+import { createModel, defaultModel, parseProvider } from "../src/model.js";
+import { measure, totals, type Call } from "./metrics.js";
+
+// Only JSON lines go to Harbor. Model output never becomes a protocol message.
+const input = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+async function receive() {
+  const line = await input.next();
+  if (line.done) throw new Error("Harbor disconnected");
+  return JSON.parse(line.value);
+}
+function send(message: unknown) {
+  process.stdout.write(JSON.stringify(message) + "\n");
+}
+
+const provider = parseProvider(process.env.HARNESS_PROVIDER ?? "openrouter");
+const name = process.env.HARNESS_MODEL || defaultModel(provider);
+const calls: Call[] = [];
+const actions: { atMs: number; elapsedMs: number; exitCode: number }[] = [];
+const model = createModel(provider, name, {
+  route: process.env.HARNESS_ROUTE || undefined,
+  metadataExtractor: measure(calls),
+});
+const { instruction } = await receive();
+const start = performance.now();
+
+// A model step may contain several commands. Keep responses ordered and
+// execute mutations sequentially inside the same trial.
+let queue = Promise.resolve();
+const run: RunCommand = (command, timeoutMs) => {
+  const result = queue.then(async () => {
+    const began = performance.now();
+    send({ type: "bash", command, timeoutMs });
+    const response = await receive();
+    actions.push({
+      atMs: Math.round(began - start),
+      elapsedMs: Math.round(performance.now() - began),
+      exitCode: response.exitCode,
+    });
+    return response;
+  });
+  queue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+};
+
+const session = createTerminalSession(model, run);
+let result = "incomplete";
+let error: string | undefined;
+// Avoid the SDK logging request bodies to the subprocess pipe.
+console.error = () => {};
+try {
+  for await (const event of session.send(instruction)) {
+    if (event.type === "error") error = event.error.message;
+    if (event.type === "done") result = event.result;
+  }
+} catch (cause) {
+  error = String(cause);
+}
+send({
+  type: "finish",
+  error: error?.slice(0, 240),
+  calls,
+  actions,
+  stats: {
+    ...totals(calls),
+    result,
+    maxSteps: stepLimit(),
+    calls: calls.length,
+    commands: actions.length,
+    failedCommands: actions.filter((a) => a.exitCode !== 0).length,
+    elapsedMs: Math.round(performance.now() - start),
+    firstActionMs: actions[0]?.atMs,
+  },
+});

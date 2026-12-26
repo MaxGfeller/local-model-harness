@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { AISDKError } from "ai";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, parseProvider } from "../src/model.js";
+import { datasets, runHarbor } from "./harbor.js";
 import { marathon } from "./marathon.js";
 import { projects } from "./projects/index.js";
 import { compare, completedPrefix, summary, type Report } from "./report.js";
@@ -28,7 +29,8 @@ async function main() {
       task: { type: "string", multiple: true },
       repeat: { type: "string", default: "1" },
       "max-steps": { type: "string" },
-      timeout: { type: "string", default: "600" },
+      timeout: { type: "string" },
+      oracle: { type: "boolean" },
       resume: { type: "string" },
       compare: { type: "string" },
       list: { type: "boolean" },
@@ -37,6 +39,10 @@ async function main() {
   });
   if (values.help)
     return console.log(`pnpm benchmark [--suite full|quick|long|marathon] [--task project/name ...]
+  --suite terminal          Local Docker tasks using Harbor
+  --suite terminal-bench    Terminal-Bench 2.0 via Harbor
+  --suite swebench|aider    SWE-bench Verified or Aider Polyglot via Harbor
+  --oracle                  Run Harbor reference solutions without a model
   --list                    List tasks offline
   --provider openrouter|ollama  Defaults to OpenRouter (paid)
   --route SLUG              Pin OpenRouter endpoint (default inworld)
@@ -46,6 +52,12 @@ async function main() {
   --repeat N                Repeat the selected suite
   --resume REPORT.json      Continue a partial run with the same flags
   --compare REPORT.json     Compare against a matching previous run`);
+  const dataset = datasets.get(values.suite);
+  if (dataset) {
+    if (values.list) return console.log(dataset);
+    return runHarbor(dataset, values, positive(values.repeat));
+  }
+  if (values.oracle) throw new Error("--oracle requires a Harbor suite.");
   const full = projects.flatMap(tasksFor);
   const all = [...full, marathon()];
   if (values.list)
@@ -79,7 +91,7 @@ async function main() {
         ? (values.route ?? (values.model ? undefined : "inworld"))
         : undefined,
     maxSteps: stepLimit(values["max-steps"]),
-    timeoutSeconds: positive(values.timeout),
+    timeoutSeconds: positive(values.timeout ?? "600"),
   };
   const fingerprint = createHash("sha256")
     .update(JSON.stringify({ tasks, config, repeat, grader: 1 }))
