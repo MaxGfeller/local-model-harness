@@ -1,3 +1,11 @@
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { exportProjects } from "../bench/export-projects.js";
+import { projects } from "../bench/projects/index.js";
+import { marathon } from "../bench/marathon.js";
+import { tasksFor } from "../bench/scenario.js";
+import { verify } from "../bench/verify.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compareJobs } from "../bench/harbor-report.js";
@@ -33,4 +41,29 @@ test("Harbor reports average over repeats and keep failures out of solved times"
   assert.equal(result.averages.after.usd, null);
   assert.throws(() => compareJobs(before, [after[0]!]));
   assert.throws(() => compareJobs(before, [after[0]!, { ...after[1]!, task_checksum: "new" }]));
+});
+
+test("Harbor project images contain only initial code and every final check stays external", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "harbor-export-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await exportProjects(root);
+  const cases = [
+    ...projects.map((project) => ({ name: project.name, task: tasksFor(project).at(-1)! })),
+    { name: "warehouse", task: marathon() },
+  ];
+  for (const { name, task } of cases) {
+    const dir = join(root, name);
+    const checks = JSON.parse(await readFile(join(dir, "tests/cases.json"), "utf8"));
+    assert.deepEqual(checks, task.turns.at(-1)!.checks);
+    const image = join(dir, "environment");
+    const paths = await readdir(image, { recursive: true, withFileTypes: true });
+    for (const path of paths.filter((file) => file.isFile())) {
+      const key = relative(image, join(path.parentPath, path.name));
+      if (["Dockerfile", "docker-compose.yaml", "package.json"].includes(key)) continue;
+      assert.equal(await readFile(join(image, key), "utf8"), task.files[key]);
+    }
+    const solution = JSON.parse(await readFile(join(dir, "solution/files.json"), "utf8"));
+    assert.deepEqual((await verify(solution, checks)).failures, []);
+    assert.ok((await verify(task.files, checks)).failures.length > 0);
+  }
 });

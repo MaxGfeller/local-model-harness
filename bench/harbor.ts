@@ -1,8 +1,11 @@
 import { execFileSync, spawn } from "node:child_process";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { exportProjects } from "./export-projects.js";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, parseProvider } from "../src/model.js";
 
 export const datasets = new Map([
+  ["projects", "projects"],
   ["terminal", "bench/tasks"],
   ["terminal-bench", "terminal-bench@2.0"],
   ["swebench", "swebench-verified@1.0"],
@@ -33,6 +36,13 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
   const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
     encoding: "utf8",
   }).trim();
+  const local = dataset === "bench/tasks" || dataset === "projects";
+  if (dataset === "projects") {
+    await mkdir("bench-results", { recursive: true });
+    const parent = await mkdtemp("bench-results/export-");
+    dataset = parent + "/projects";
+    await exportProjects(dataset);
+  }
   const args = [
     "run",
     "--no-project",
@@ -42,7 +52,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
     "harbor==0.31.0",
     "harbor",
     "run",
-    dataset === "bench/tasks" ? "-p" : "-d",
+    local ? "-p" : "-d",
     dataset,
     "-e",
     "docker",

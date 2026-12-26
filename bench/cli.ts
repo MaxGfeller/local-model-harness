@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { AISDKError } from "ai";
 import { stepLimit } from "../src/agent.js";
@@ -39,6 +39,7 @@ async function main() {
   });
   if (values.help)
     return console.log(`pnpm benchmark [--suite full|quick|long|marathon] [--task project/name ...]
+  --suite projects          Original projects as single Harbor assignments
   --suite terminal          Local Docker tasks using Harbor
   --suite terminal-bench    Terminal-Bench 2.0 via Harbor
   --suite swebench|aider    SWE-bench Verified or Aider Polyglot via Harbor
@@ -54,7 +55,12 @@ async function main() {
   --compare REPORT.json     Compare against a matching previous run`);
   const dataset = datasets.get(values.suite);
   if (dataset) {
-    if (values.list) return console.log(dataset);
+    if (values.list) {
+      if (dataset === "projects")
+        return console.log([...projects.map((p) => p.name), "warehouse"].join("\n"));
+      if (dataset === "bench/tasks") return console.log((await readdir(dataset)).join("\n"));
+      return console.log(dataset);
+    }
     return runHarbor(dataset, values, positive(values.repeat));
   }
   if (values.oracle) throw new Error("--oracle requires a Harbor suite.");
