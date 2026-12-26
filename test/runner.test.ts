@@ -80,3 +80,41 @@ test("a confident answer with no working change fails in a fresh workspace", asy
   assert.equal(result.turns[0]?.passed, 0);
   assert.deepEqual(result.changed, []);
 });
+
+test("the same scripted read sends a smaller page to the model in compact mode", async (t) => {
+  const task: Task = {
+    id: "large-read",
+    files: {
+      "index.js": "export function run() { return 42; }",
+      "log.txt": "entry\n".repeat(500) + "last row",
+    },
+    turns: [{ prompt: "Check log.txt", checks: [["unchanged", null, 42]] }],
+  };
+  const prompts: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    prompts.push(String(init.body));
+    if (prompts.length % 2 === 0) return reply({ content: "Done" }, "stop");
+    return reply(
+      {
+        tool_calls: [
+          {
+            index: 0,
+            id: "read",
+            type: "function",
+            function: { name: "readFile", arguments: JSON.stringify({ filePath: "log.txt" }) },
+          },
+        ],
+      },
+      "tool_calls",
+    );
+  });
+  const standard = await runTask(task, { ...config, toolOutput: "standard" });
+  const compact = await runTask(task, { ...config, toolOutput: "compact" });
+  assert.equal(standard.status, "pass");
+  assert.equal(compact.status, "pass");
+  assert.equal(prompts[0], prompts[2]);
+  assert.match(prompts[1]!, /last row/);
+  assert.doesNotMatch(prompts[3]!, /last row/);
+  assert.match(prompts[3]!, /offset=121/);
+  assert.ok(compact.actions[0]!.resultBytes! < standard.actions[0]!.resultBytes! / 2);
+});
