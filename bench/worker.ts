@@ -51,10 +51,16 @@ const run: RunCommand = (command, timeoutMs) => {
 const session = createTerminalSession(model, run);
 let result = "incomplete";
 let error: string | undefined;
+let toolResultBytes = 0;
 // Avoid the SDK logging request bodies to the subprocess pipe.
 console.error = () => {};
 try {
   for await (const event of session.send(instruction)) {
+    // Measure what the model receives after output limiting. Keep no shell text.
+    if (event.type === "tool.done" || event.type === "tool.error") {
+      const value = event.type === "tool.done" ? event.output : event.error;
+      toolResultBytes += Buffer.byteLength(JSON.stringify(value) ?? "");
+    }
     if (event.type === "error") error = event.error.message;
     if (event.type === "done") result = event.result;
   }
@@ -68,6 +74,8 @@ send({
   actions,
   stats: {
     ...totals(calls),
+    toolResultBytes,
+    route: process.env.HARNESS_ROUTE || null,
     result,
     maxSteps: stepLimit(),
     calls: calls.length,

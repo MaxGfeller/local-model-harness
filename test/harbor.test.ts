@@ -23,6 +23,9 @@ function trial(score: number, ms: number) {
         maxSteps: 500,
         elapsedMs: ms,
         commands: 4,
+        route: "same",
+        toolResultBytes: 2400,
+        input: 3000,
         output: 200,
         uncached: null,
         usd: null,
@@ -39,6 +42,11 @@ test("Harbor reports average over repeats and keep failures out of solved times"
     { task: "example", before: 0.5, after: 1, beforeSolvedMs: 800, afterSolvedMs: 300 },
   ]);
   assert.equal(result.averages.after.usd, null);
+  assert.equal(result.averages.after.toolBytes, 2400);
+  assert.equal(result.averages.after.input, 3000);
+  const rerouted = trial(1, 500);
+  rerouted.agent_result.metadata.route = "different";
+  assert.throws(() => compareJobs(before, [after[0]!, rerouted]), /route/);
   assert.throws(() => compareJobs(before, [after[0]!]));
   assert.throws(() => compareJobs(before, [after[0]!, { ...after[1]!, task_checksum: "new" }]));
 });

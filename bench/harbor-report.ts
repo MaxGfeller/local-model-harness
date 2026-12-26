@@ -10,6 +10,9 @@ interface Trial {
       maxSteps: number;
       elapsedMs: number;
       commands: number;
+      toolResultBytes?: number;
+      route?: string | null;
+      input?: number | null;
       output: number | null;
       uncached: number | null;
       usd: number | null;
@@ -56,6 +59,7 @@ function identity(trial: Trial) {
     trial.task_checksum,
     model.provider,
     model.name,
+    trial.agent_result.metadata.route,
     trial.agent_result.metadata.maxSteps,
   ]);
 }
@@ -70,7 +74,7 @@ export function compareJobs(before: Trial[], after: Trial[]) {
   const keys = (trials: Trial[]) => JSON.stringify(trials.map(identity).sort());
   if (!before.length || keys(before) !== keys(after)) {
     throw new Error(
-      "Jobs must match on task checksums, repetitions, model, provider and step limit.",
+      "Jobs must match on task checksums, repetitions, model, provider, route and step limit.",
     );
   }
   function summarize(trials: Trial[]) {
@@ -78,6 +82,8 @@ export function compareJobs(before: Trial[], after: Trial[]) {
       trials: trials.length,
       reward: average(trials, (t) => t.verifier_result.rewards.reward),
       commands: average(trials, (t) => t.agent_result.metadata.commands),
+      toolBytes: average(trials, (t) => t.agent_result.metadata.toolResultBytes ?? null),
+      input: average(trials, (t) => t.agent_result.metadata.input ?? null),
       uncached: average(trials, (t) => t.agent_result.metadata.uncached),
       output: average(trials, (t) => t.agent_result.metadata.output),
       usd: average(trials, (t) => t.agent_result.metadata.usd),
