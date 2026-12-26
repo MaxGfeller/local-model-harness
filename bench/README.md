@@ -57,6 +57,8 @@ Our eight tasks disable container networking at runtime, allow 900 seconds for t
 
 ## Measuring tool output
 
+The [Phase 1 comparison](experiments/tool-output.md) covers 62 live trials across 13 tasks and includes per-trial measurements.
+
 Use `--tool-output standard` or `--tool-output compact` with any suite. The CLI flag overrides `HARNESS_TOOL_OUTPUT`. The default is `standard`.
 
 | Tool | Standard | Compact |
