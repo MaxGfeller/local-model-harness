@@ -32,22 +32,32 @@ Try asking “List the files here, read the README and suggest one small improve
 | --- | --- |
 | Enter / Ctrl+J | Send / insert a newline |
 | ↑ / ↓ | Browse prompt history |
-| y / n | Approve or decline the displayed change |
+| y / n | Approve or decline the displayed change or command |
 | Esc or Ctrl+C during a turn | Stop generation and dismiss pending changes |
 | `/clear` | Start a fresh conversation in the same workspace |
 | `/exit` or Ctrl+C while idle | Close the terminal UI |
 
-The agent can list directories and read files automatically. It asks before each write, exact-text edit or single-file deletion. Writes can overwrite an entire file. Cancelling a turn leaves completed changes on disk.
+The agent can list directories and read files automatically. It asks before each write, exact-text edit, single-file deletion and Bash command. Writes can overwrite an entire file. Cancelling a turn leaves completed changes on disk.
 
-Use a trusted workspace. The tools reject paths outside it, links, special files and access to `.git` contents. These checks run in the CLI process and do not provide OS-level isolation. The tools block `.env` and `.env.*`. Other ignored files can be read. The agent has no shell or recursive deletion tool.
+**Review each Bash command before pressing y.** It runs on your computer with your user permissions, including access to the network, secrets on disk and files outside the project. Each call starts in the selected directory with a limited environment. Commands are non-interactive and time out after 60 seconds by default, with a five-minute maximum. The model receives the exit status and bounded stdout and stderr. The UI shows the tail of the output.
 
-Conversations live in memory. Each turn can use up to 20 model steps. Use `/clear` if a long conversation fills the model's context window.
+The dedicated file tools reject paths outside the workspace, links, special files, `.git`, `.env` and `.env.*`. These restrictions apply only to the file tools. Use a trusted workspace.
+
+Conversations live in memory. Each turn allows 500 model steps by default. One step can issue multiple tool calls. Override it with `pnpm start --max-steps 1000` or `HARNESS_MAX_STEPS`. The model's context window can fill sooner. Use `/clear` to start over.
 
 ## Benchmarks
 
-Run `pnpm benchmark --list` offline. Run `pnpm benchmark` for the 30-task suite with **paid OpenRouter inference**. Try `pnpm benchmark --suite quick` for five tasks or `pnpm benchmark --suite marathon` for an eleven-turn integration exercise. Use `--provider ollama` to keep inference local.
+Start Docker with Compose v2 and install [uv](https://docs.astral.sh/uv/). The default benchmark uses **paid OpenRouter inference** and six isolated project tasks. Use `--provider ollama` for local inference. Unattended Bash runs inside the task container.
 
-[Benchmark guide](bench/README.md) covers isolated grading, report metrics, resuming interrupted runs and comparing changes.
+```sh
+pnpm benchmark --list
+pnpm benchmark
+pnpm benchmark --suite terminal
+pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
+pnpm benchmark:compare bench-results/harbor/BEFORE bench-results/harbor/AFTER
+```
+
+The [benchmark guide](bench/README.md) describes the prompts, scoring, public datasets and comparison workflow. The original 30 file-only tasks are available with `pnpm benchmark --suite full`.
 
 ## Develop
 
@@ -62,5 +72,6 @@ Tests use temporary directories and a scripted model, so they run without Ollama
 
 - [src/agent.ts](src/agent.ts) configures the OpenHarness agent, session and approval policy.
 - [src/model.ts](src/model.ts) connects to Ollama through the AI SDK's OpenAI-compatible provider.
+- [src/bash.ts](src/bash.ts) defines the command tool, output limits and interactive host process.
 - [src/workspace.ts](src/workspace.ts) defines the five file tools and path checks.
 - [src/terminal.ts](src/terminal.ts) handles input and approvals. [src/transcript.ts](src/transcript.ts) renders session events.
