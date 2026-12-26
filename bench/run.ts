@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ToolOutput } from "../src/tool-output.js";
 import { createFixtureSession } from "../src/agent.js";
 import { createModel, type Provider } from "../src/model.js";
 import { measure, totals, type Call } from "./metrics.js";
@@ -13,6 +14,7 @@ export interface Config {
   route?: string;
   timeoutSeconds: number;
   maxSteps?: number;
+  toolOutput?: ToolOutput;
 }
 
 interface Action {
@@ -52,7 +54,7 @@ export async function runTask(task: Task, config: Config) {
       metadataExtractor: measure(calls),
     });
     // Approval is automatic only inside this disposable, fixture-only workspace.
-    const session = createFixtureSession(root, model, config.maxSteps);
+    const session = createFixtureSession(root, model, config.maxSteps, config.toolOutput);
     const start = performance.now();
     const elapsed = () => Math.round(performance.now() - start);
     const signal = AbortSignal.timeout(config.timeoutSeconds * 1000);

@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { createFsTools, NodeFsProvider } from "@openharness/core";
 import { tool } from "ai";
 import { z } from "zod";
+import { toolOutput } from "./tool-output.js";
 
 /**
  * OpenHarness resolves paths through the provider before each operation.
@@ -38,9 +39,31 @@ class Workspace extends NodeFsProvider {
   }
 }
 
-export function createWorkspaceTools(directory: string) {
+export function createWorkspaceTools(directory: string, mode = toolOutput()) {
   const fs = new Workspace({ cwd: realpathSync(directory) });
-  const { readFile, writeFile, editFile: edit, listFiles } = createFsTools(fs);
+  const compact = mode === "compact";
+  // Allow one full OpenHarness line (2,000 characters, even in UTF-8) so
+  // pagination always advances. The provider adds line numbers separately.
+  const tools = createFsTools(fs, compact ? { maxOutputBytes: 6144 } : undefined);
+  const { writeFile, editFile: edit } = tools;
+
+  // OpenHarness treats maxLines as a default. Clamp explicit requests too,
+  // keeping its original one-based offsets and continuation instructions.
+  const readFile: typeof tools.readFile = {
+    ...tools.readFile,
+    execute(input, options) {
+      const page = compact ? { ...input, limit: Math.min(input.limit ?? 120, 120) } : input;
+      return tools.readFile.execute!(page, options);
+    },
+  };
+
+  const listFiles: typeof tools.listFiles = {
+    ...tools.listFiles,
+    execute(input, options) {
+      const page = compact ? { ...input, limit: Math.min(input.limit ?? 48, 48) } : input;
+      return tools.listFiles.execute!(page, options);
+    },
+  };
 
   // OpenHarness 0.7 passes replacements to String.replace. Escape dollar signs
   // so code containing $& or $$ is written exactly as shown in the preview.

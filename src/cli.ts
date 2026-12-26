@@ -2,10 +2,11 @@
 import { realpathSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { defaultModel, parseProvider } from "./model.js";
+import { toolOutput } from "./tool-output.js";
 import { stepLimit } from "./agent.js";
 import { startTerminal } from "./terminal.js";
 
-const usage = `Usage: pnpm start [directory] [--provider ollama|openrouter] [--model <name>] [--max-steps <n>]
+const usage = `Usage: pnpm start [directory] [--provider ollama|openrouter] [--model <name>] [--max-steps <n>] [--tool-output standard|compact]
 
 Defaults to the current directory and Ollama (${defaultModel("ollama")}).
 Set OLLAMA_MODEL or OLLAMA_HOST to override the defaults.`;
@@ -16,6 +17,7 @@ function main() {
     options: {
       provider: { type: "string", default: "ollama" },
       "max-steps": { type: "string" },
+      "tool-output": { type: "string" },
       model: { type: "string", short: "m" },
       help: { type: "boolean", short: "h" },
     },
@@ -28,6 +30,7 @@ function main() {
     throw new Error("Run the harness in an interactive terminal.");
   }
   const provider = parseProvider(values.provider);
+  process.env.HARNESS_TOOL_OUTPUT = toolOutput(values["tool-output"]);
   startTerminal(
     directory,
     provider,

@@ -1,6 +1,7 @@
 import { Agent, Session, type ApproveFn } from "@openharness/core";
 import type { LanguageModel, ToolSet } from "ai";
 import { bashTool, hostBash, type RunCommand } from "./bash.js";
+import { toolOutput } from "./tool-output.js";
 import { createWorkspaceTools } from "./workspace.js";
 
 export function stepLimit(value = process.env.HARNESS_MAX_STEPS ?? "500") {
@@ -56,10 +57,11 @@ export function createFixtureSession(
   directory: string,
   model: LanguageModel,
   maxSteps = stepLimit(),
+  mode = toolOutput(),
 ) {
   return session(
     model,
-    createWorkspaceTools(directory),
+    createWorkspaceTools(directory, mode),
     () => true,
     maxSteps,
     "Use relative paths. List files to orient yourself. Only file tools are available in this fixture.",

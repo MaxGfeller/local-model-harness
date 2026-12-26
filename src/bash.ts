@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import type { ShellResult } from "@openharness/core";
 import { tool } from "ai";
 import { z } from "zod";
+import { compactShellResult, toolOutput } from "./tool-output.js";
 
 export type RunCommand = (
   command: string,
@@ -15,7 +16,7 @@ export function limitOutput(text: string) {
   return text.slice(0, 2000) + "\n… output truncated …\n" + text.slice(-10000);
 }
 
-export function bashTool(run: RunCommand) {
+export function bashTool(run: RunCommand, mode = toolOutput()) {
   return tool({
     description:
       "Run a non-interactive Bash command. Each call starts in the initial working directory. Check exitCode, stdout and stderr.",
@@ -25,6 +26,7 @@ export function bashTool(run: RunCommand) {
     }),
     execute: async ({ command, timeoutMs }, { abortSignal }) => {
       const result = await run(command, timeoutMs, abortSignal);
+      if (mode === "compact") return compactShellResult(result);
       return { ...result, stdout: limitOutput(result.stdout), stderr: limitOutput(result.stderr) };
     },
   });

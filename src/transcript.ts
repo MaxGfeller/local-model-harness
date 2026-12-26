@@ -106,8 +106,8 @@ export class Transcript extends Container {
         if (event.toolName === "bash" && event.type === "tool.done") {
           const { exitCode, stdout, stderr } = event.output as {
             exitCode: number;
-            stdout: string;
-            stderr: string;
+            stdout?: string;
+            stderr?: string;
           };
           const status = exitCode === 0 ? chalk.green("✓ ") : chalk.red("× ");
           const tail = plain([stdout, stderr].filter(Boolean).join("\n"))

@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
+import { toolOutput } from "../src/tool-output.js";
 import type { RunCommand } from "../src/bash.js";
 import { createModel, defaultModel, parseProvider } from "../src/model.js";
 import { measure, totals, type Call } from "./metrics.js";
@@ -75,6 +76,7 @@ send({
   stats: {
     ...totals(calls),
     toolResultBytes,
+    toolOutput: toolOutput(),
     route: process.env.HARNESS_ROUTE || null,
     result,
     maxSteps: stepLimit(),

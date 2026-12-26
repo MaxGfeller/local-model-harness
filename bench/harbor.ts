@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { exportProjects } from "./export-projects.js";
+import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, parseProvider, openRouterKey } from "../src/model.js";
 
@@ -20,6 +21,7 @@ interface Options {
   route?: string;
   task?: string[];
   "max-steps"?: string;
+  "tool-output"?: string;
   oracle?: boolean;
   compare?: string;
   resume?: string;
@@ -37,6 +39,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
   const name = options.model || defaultModel(provider);
   const route =
     provider === "openrouter" ? (options.route ?? (options.model ? "" : "inworld")) : "";
+  const mode = toolOutput(options["tool-output"]);
   const maxSteps = stepLimit(options["max-steps"]);
   const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
     encoding: "utf8",
@@ -80,6 +83,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
       ...process.env,
       PYTHONPATH: process.cwd(),
       PYTHONDONTWRITEBYTECODE: "1",
+      HARNESS_TOOL_OUTPUT: mode,
       HARNESS_PROVIDER: provider,
       HARNESS_MODEL: name,
       HARNESS_ROUTE: route,

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { AISDKError } from "ai";
+import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, parseProvider } from "../src/model.js";
 import { datasets, runHarbor } from "./harbor.js";
@@ -29,6 +30,7 @@ async function main() {
       task: { type: "string", multiple: true },
       repeat: { type: "string", default: "1" },
       "max-steps": { type: "string" },
+      "tool-output": { type: "string" },
       timeout: { type: "string" },
       oracle: { type: "boolean" },
       resume: { type: "string" },
@@ -50,6 +52,7 @@ async function main() {
   --provider openrouter|ollama  Defaults to OpenRouter (paid)
   --route SLUG              Pin OpenRouter endpoint (default inworld)
   --model NAME              Override Muse Glimmer 1.5
+  --tool-output standard|compact   Set tool result size policy
   --max-steps N             Per turn, default 500
   --timeout SECONDS         File-only task timeout, default 600
   --repeat N                Repeat the selected suite
@@ -105,6 +108,9 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
     maxSteps: stepLimit(values["max-steps"]),
     timeoutSeconds: positive(values.timeout ?? "600"),
   };
+  // Output policy is the experimental variable. Match tasks across policies,
+  // but never mix policies within a resumed run.
+  const mode = toolOutput(values["tool-output"]);
   const fingerprint = createHash("sha256")
     .update(JSON.stringify({ tasks, config, repeat, grader: 1 }))
     .digest("hex");
@@ -118,9 +124,17 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
   }
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
   const revision = git("rev-parse", "HEAD") + (git("status", "--porcelain") ? "-dirty" : "");
-  const report: Report = { config, fingerprint, revision, planned: ids.length, results: [] };
+  const report: Report = {
+    config: { ...config, toolOutput: mode },
+    fingerprint,
+    revision,
+    planned: ids.length,
+    results: [],
+  };
   if (values.resume) {
     const partial = await load(values.resume);
+    if ((partial.config.toolOutput ?? "standard") !== mode)
+      throw new Error("Resume requires the same tool output policy.");
     report.results = completedPrefix(partial, fingerprint, ids);
     if (report.results.length === ids.length) throw new Error("This run already finished.");
     if (
@@ -141,7 +155,7 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
   );
   for (let i = report.results.length; i < report.planned; i++) {
     const task = tasks[i % tasks.length]!;
-    const row = await runTask(task, config);
+    const row = await runTask(task, report.config);
     report.results.push(row);
     const stats = summary(report.results);
     await writeFile(path + ".tmp", JSON.stringify({ ...report, summary: stats }, null, 2));
