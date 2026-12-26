@@ -43,6 +43,12 @@ Use a trusted workspace. The tools reject paths outside it, links, special files
 
 Conversations live in memory. Each turn can use up to 20 model steps. Use `/clear` if a long conversation fills the model's context window.
 
+## Benchmarks
+
+Run `pnpm benchmark --list` offline. Run `pnpm benchmark` for the 30-task suite with **paid OpenRouter inference**. Try `pnpm benchmark --suite quick` for five tasks or `pnpm benchmark --suite marathon` for an eleven-turn integration exercise. Use `--provider ollama` to keep inference local.
+
+[Benchmark guide](bench/README.md) covers isolated grading, report metrics, resuming interrupted runs and comparing changes.
+
 ## Develop
 
 ```sh
