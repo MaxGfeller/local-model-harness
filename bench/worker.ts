@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
+import { containerSource, projectContext, withContext } from "../src/context.js";
 import { profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import type { RunCommand } from "../src/bash.js";
@@ -50,6 +51,8 @@ const run: RunCommand = (command, timeoutMs) => {
   return result;
 };
 
+const context = profile() === "context" ? await projectContext(containerSource(run), instruction) : "";
+const retrievalCommands = actions.length;
 const session = createTerminalSession(model, run);
 let result = "incomplete";
 let error: string | undefined;
@@ -59,7 +62,7 @@ let toolErrors = 0;
 // Avoid the SDK logging request bodies to the subprocess pipe.
 console.error = () => {};
 try {
-  for await (const event of session.send(instruction)) {
+  for await (const event of session.send(withContext(instruction, context))) {
     // Measure what the model receives after output limiting. Keep no shell text.
     if (event.type === "tool.done" || event.type === "tool.error") {
       const value = event.type === "tool.done" ? event.output : event.error;
@@ -81,6 +84,8 @@ send({
   stats: {
     ...totals(calls),
     profile: profile(),
+    retrievalCommands,
+    contextBytes: Buffer.byteLength(context),
     toolCalls,
     toolErrors,
     toolResultBytes,
