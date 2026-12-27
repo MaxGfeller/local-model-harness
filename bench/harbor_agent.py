@@ -2,10 +2,9 @@
 
 import asyncio
 import json
-import math
-import shlex
 from pathlib import Path
 
+from bench.remote_shell import run_command
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
@@ -52,18 +51,7 @@ class LocalHarness(BaseAgent):
                 if message["type"] != "bash":
                     raise ValueError("Unexpected command from worker")
                 # Never pass the command to a local subprocess or host shell.
-                try:
-                    result = await environment.exec(
-                        "bash -c " + shlex.quote(message["command"]),
-                        timeout_sec=math.ceil(message["timeoutMs"] / 1000),
-                    )
-                    response = {
-                        "exitCode": result.return_code,
-                        "stdout": result.stdout or "",
-                        "stderr": result.stderr or "",
-                    }
-                except TimeoutError:
-                    response = {"exitCode": 124, "stdout": "", "stderr": "Command timed out"}
+                response = await run_command(environment, message["command"], message["timeoutMs"])
                 worker.stdin.write((json.dumps(response) + "\n").encode())
                 await worker.stdin.drain()
             raise RuntimeError("Worker stopped: " + (await worker.stderr.read()).decode()[-500:])

@@ -17,3 +17,9 @@ We use new Glimmer trials for all five harnesses. Installation pilots are outsid
 The current default applied a transformation to a million lines, verified exact file equality twice and still lost the point. The source used an equivalent spelling of a command, omitting punctuation explicitly required by the prompt. Four of five verifier checks passed. An exit code and a correct output file did not prove compliance with the source constraint.
 
 Test `literal` against `recover` with identical tools and cutoff recovery. Add one general instruction to check the saved representation against exact requirements. No task name, verifier text, answer or extra generation pass. Compare across different languages and formats. A repeat of the motivating task alone is insufficient to change the default.
+
+## H13 • Recover command timeouts
+
+Two independent trials ended inside Harbor's Docker adapter. The sampler's first command tried to install a runtime. The SQL task's second command timed the unoptimized query. At 60 and 120 seconds respectively Harbor raised a RuntimeError that bypassed our TimeoutError handler. Neither model received a tool result. Both scored zero.
+
+Keep the original prompt and model. Enforce the timeout within the remote shell, return partial output and an actionable status, and recognize Harbor's transport timeout specifically. Check for progress beyond the failed command and external verifier success separately. Use the previously frozen harness for controls. The overall trial deadline is unchanged.
