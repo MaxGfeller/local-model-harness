@@ -108,6 +108,10 @@ const prompts = {
     "For services or installed software, verify the final state from a fresh client's perspective. " +
     "Exercise the requested workflow with the intended permissions and interface, including writes. " +
     "Recheck after cleanup. Report any untested part briefly.",
+  crosscheck:
+    "Test the most uncertain assumption with an independent calculation, example or invariant. " +
+    "Check units, conventions and coverage against the input. If a check crashes or contradicts " +
+    "the result, investigate before finishing. Only claim what completed checks establish.",
   literal:
     "For tasks specifying a file format, interface or allowed commands, preserve the exact spelling, " +
     "punctuation, order and delimiters requested, even where equivalent forms work. " +

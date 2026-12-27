@@ -16,6 +16,7 @@ export const settings = {
   lean: { tools: "standard", prompt: "lean", preload: false },
   progress: { tools: "standard", prompt: "standard", preload: false },
   consumer: { tools: "standard", prompt: "consumer", preload: false },
+  crosscheck: { tools: "standard", prompt: "crosscheck", preload: false },
   literal: { tools: "standard", prompt: "literal", preload: false },
   recover: { tools: "standard", prompt: "standard", preload: false },
 } as const;
@@ -24,7 +25,7 @@ export type Profile = keyof typeof settings;
 export const profiles = Object.keys(settings) as Profile[];
 
 export function recoversCutoff(variant: Profile) {
-  const recoverable: Profile[] = ["progress", "recover", "literal", "consumer", "lean", "careful", "elastic"];
+  const recoverable: Profile[] = ["progress", "recover", "crosscheck", "literal", "consumer", "lean", "careful", "elastic"];
   return recoverable.includes(variant);
 }
 

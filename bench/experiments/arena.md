@@ -84,3 +84,9 @@ The [exact profiles](../../src/profile.ts) use agent-side controls only. Inspect
 In write-compressor, steps 4, 7, 9 and 17 each consumed 4,093 reasoning tokens out of 4,096. Three continuations provided more actions but the fourth cutoff stopped the turn. The task is now development data for H18. H17 remains frozen.
 
 Compare `elastic` to `careful` on write-compressor, adaptive-rejection-sampler, extract-elf and polyglot-c-py. The last two are controls for variance when no cutoff occurs. Increase the hosted limit to 8,192 only for the rest of a turn following a length stop. No change to the 500-step or wall-clock budget. Keep this unequal-budget experiment out of the five-agent comparison. The proxy logs the actual limit per call.
+
+## H19 • Independently test the most uncertain assumption
+
+The ReLU run checked a subset of its output before an IndexError. Glimmer then claimed all rows matched. The verifier reported six unmatched rows. The ELF extractor emitted 701 entries at an assumed base address. The grader found zero coverage. Both the original and careful Raman fits missed the two peak checks.
+
+Compare a short instruction to seek independent evidence with a fresh timeout-aware recover control, at 4,096 tokens. Fix the sample before launch. Use model-extraction-relu-logits, extract-elf, raman-fitting, distribution-search, largest-eigenval and circuit-fibsqrt. Check for false success claims as well as reward, time and tokens. These tasks are development data.

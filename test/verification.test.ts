@@ -143,8 +143,8 @@ test("the default changes no initial tools or instructions in either environment
   const model = scripted([]);
   const run = async () => ({ exitCode: 0, stdout: "", stderr: "" });
   for (const make of [
-    (variant: "recover" | "baseline" | "literal" | "consumer") => createTerminalSession(model, run, 500, variant),
-    (variant: "recover" | "baseline" | "literal" | "consumer") => createSession(".", model, () => false, 500, variant),
+    (variant: "recover" | "baseline" | "literal" | "consumer" | "crosscheck") => createTerminalSession(model, run, 500, variant),
+    (variant: "recover" | "baseline" | "literal" | "consumer" | "crosscheck") => createSession(".", model, () => false, 500, variant),
   ]) {
     const original = make("baseline").agent;
     const candidate: typeof original = make(defaultProfile).agent;
@@ -156,6 +156,9 @@ test("the default changes no initial tools or instructions in either environment
     assert.deepEqual(Object.keys(literal.tools!), Object.keys(original.tools!));
     assert.ok(literal.systemPrompt?.startsWith(original.systemPrompt!));
     assert.match(literal.systemPrompt!, /Check the saved artifact/);
+    const crosscheck = make("crosscheck").agent;
+    assert.deepEqual(Object.keys(crosscheck.tools!), Object.keys(original.tools!));
+    assert.match(crosscheck.systemPrompt!, /independent calculation/);
     const consumer = make("consumer").agent;
     assert.deepEqual(Object.keys(consumer.tools!), Object.keys(original.tools!));
     assert.match(consumer.systemPrompt!, /intended permissions/);
