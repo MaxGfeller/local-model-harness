@@ -6,7 +6,7 @@ import { AISDKError } from "ai";
 import { profiles } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
-import { defaultModel, parseProvider } from "../src/model.js";
+import { defaultModel, outputLimit, parseProvider } from "../src/model.js";
 import { datasets, runHarbor } from "./harbor.js";
 import { marathon } from "./marathon.js";
 import { projects } from "./projects/index.js";
@@ -57,7 +57,7 @@ async function main() {
   --model NAME              Override Muse Glimmer 1.5
   --profile ${profiles.join("|")}    Select a Harbor agent variant
   --tool-output standard|compact   Set tool result size policy
-  --max-output-tokens N      OpenRouter Harbor response limit (default 4096)
+  --max-output-tokens N      OpenRouter response limit (default 4096)
   --max-steps N             Per turn, default 500
   --timeout SECONDS         File-only task timeout, default 600
   --repeat N                Repeat the selected suite
@@ -77,7 +77,6 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
     }
     return runHarbor(dataset, values, positive(values.repeat));
   }
-  if (values["max-output-tokens"]) throw new Error("--max-output-tokens requires a Harbor suite.");
   if (values.profile) throw new Error("--profile requires a Harbor suite.");
   if (values.oracle) throw new Error("--oracle requires a Harbor suite.");
   const full = projects.flatMap(tasksFor);
@@ -105,8 +104,14 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
   if (!Array.isArray(tasks) || !tasks.length) throw new Error("Unknown or empty suite.");
   const repeat = positive(values.repeat);
   const provider = parseProvider(values.provider);
+  if (provider !== "openrouter" && values["max-output-tokens"] !== undefined)
+    throw new Error("--max-output-tokens applies to OpenRouter only.");
+  const limit = provider === "openrouter" ? outputLimit(values["max-output-tokens"]) : undefined;
   const config = {
     provider,
+    // Older fixture reports always used 4096. Preserve their fingerprint
+    // while distinguishing every experiment with a custom generation budget.
+    ...(limit && limit !== 4096 && { maxOutputTokens: limit }),
     model: values.model ?? defaultModel(provider),
     route:
       provider === "openrouter"

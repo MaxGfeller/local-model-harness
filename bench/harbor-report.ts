@@ -109,6 +109,11 @@ export function compareJobs(before: Trial[], after: Trial[]) {
       reward: average(trials, (t) => t.verifier_result.rewards.reward),
       calls: average(trials, (t) => t.agent_result.metadata.calls ?? null),
       commands: average(trials, (t) => t.agent_result.metadata.commands),
+      lengthStops: average(trials, (t) => t.agent_result.metadata.lengthStops ?? null),
+      followUpRate: average(trials, (t) => {
+        const { reminded } = t.agent_result.metadata;
+        return reminded == null ? null : Number(reminded);
+      }),
       toolBytes: average(trials, (t) => t.agent_result.metadata.toolResultBytes ?? null),
       input: average(trials, (t) => t.agent_result.metadata.input ?? null),
       uncached: average(trials, (t) => t.agent_result.metadata.uncached),

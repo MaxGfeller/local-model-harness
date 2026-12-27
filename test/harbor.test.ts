@@ -87,11 +87,14 @@ test("report compares profiles and output limits but rejects a mixture within a 
   const base = trial(1, 500);
   const experiment = {
     ...base,
-    agent_result: { metadata: { ...base.agent_result.metadata, profile: "tools", maxOutputTokens: 8192 } },
+    agent_result: { metadata: { ...base.agent_result.metadata, profile: "tools", maxOutputTokens: 8192, lengthStops: 2, reminded: true } },
   };
   const report = compareJobs([base], [experiment]);
   assert.equal(report.averages.before.profile, "baseline");
   assert.equal(report.averages.after.profile, "tools");
   assert.equal(report.averages.after.maxOutputTokens, 8192);
+  assert.equal(report.averages.before.lengthStops, null);
+  assert.equal(report.averages.after.lengthStops, 2);
+  assert.equal(report.averages.after.followUpRate, 1);
   assert.throws(() => compareJobs([base, base], [experiment, base]), /Mixed output/);
 });

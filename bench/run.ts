@@ -14,6 +14,7 @@ export interface Config {
   route?: string;
   timeoutSeconds: number;
   maxSteps?: number;
+  maxOutputTokens?: number;
   toolOutput?: ToolOutput;
 }
 
@@ -51,6 +52,7 @@ export async function runTask(task: Task, config: Config) {
     }
     const model = createModel(config.provider, config.model, {
       route: config.route,
+      maxOutputTokens: config.maxOutputTokens ?? 4096,
       metadataExtractor: measure(calls),
     });
     // Approval is automatic only inside this disposable, fixture-only workspace.

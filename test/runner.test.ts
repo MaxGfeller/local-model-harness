@@ -130,6 +130,9 @@ test("hosted inference uses the selected per-call limit", async (t) => {
     limit = JSON.parse(String(init.body)).max_tokens;
     return reply({ content: "Done" }, "stop");
   });
-  await runTask(fixture, { ...config, provider: "openrouter" });
+  const hosted = { ...config, provider: "openrouter" as const };
+  await runTask(fixture, hosted);
+  assert.equal(limit, 4096);
+  await runTask(fixture, { ...hosted, maxOutputTokens: outputLimit() });
   assert.equal(limit, 8192);
 });
