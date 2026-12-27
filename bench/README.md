@@ -49,11 +49,33 @@ Terminal-Bench 2.0 uses its own Harbor tasks and verifiers. The other suites use
 
 ## Execution and grading
 
-[Harbor](https://docs.harborframework.com/agents/custom-agents) creates a fresh Docker environment for each attempt. The [Python adapter](harbor_agent.py) connects the [TypeScript OpenHarness worker](worker.ts) to Harbor. The worker gets one tool, Bash, for all inspection, editing and verification. Commands execute via Harbor inside the task environment. The host CLI's file tools and host shell are unavailable. Inference runs outside the task container.
+[Harbor](https://docs.harborframework.com/agents/custom-agents) creates a fresh Docker environment for each attempt. The [Python adapter](harbor_agent.py) connects the [TypeScript OpenHarness worker](worker.ts) to Harbor. The default worker uses Bash for inspection, edits and checks. Every profile executes all commands and file operations via Harbor inside the task environment. The host CLI's file tools and host shell are unavailable. Inference runs outside the task container.
 
 Each Bash call starts in the task's initial directory. The tool keeps the start and end of long outputs and reports the exit code. Calls default to 60 seconds and can request up to 300 seconds. The model gets 500 steps by default, configurable via `--max-steps` or `HARNESS_MAX_STEPS`. The task's wall-clock limit still applies.
 
 Our eight tasks disable container networking at runtime, allow 900 seconds for the agent and 90 for verification. Harbor supplies the hidden tests after the attempt. A task earns 1 only when all final checks pass, otherwise 0. Public tasks define their own resource limits, networking and verifiers. Review third-party task images and configuration before running them on a sensitive machine.
+
+## Agent profiles
+
+Use `--profile NAME` or `HARNESS_PROFILE` for Harbor and `pnpm start`. Each profile is one complete configuration. See the [experiment log](experiments/README.md) for the hypotheses, outcomes and reproduction commands. No profile reads the verifier during an attempt.
+
+| Profile | Tools | Behavior |
+| --- | --- | --- |
+| `recover` (default) | Standard | After an explicit length stop, use the remaining steps for one continuation with shorter calls. |
+| `baseline` | Standard | Original control with no follow-up. |
+| `tools` | Project | Add typed file operations and literal search to Bash. |
+| `context` | Project | Include ranked project excerpts in the user message. |
+| `verify` | Project and verify | Ask for a passing test after changes. Remind once if missing or failed. |
+| `focused` / `direct` | Project / Bash only | Preload project excerpts and request less exploration and narration. |
+| `contract-tools` / `contract` | Project / Bash only | Ask for assertions derived from the requirements and boundary cases. |
+| `review` | Bash only | After a completed attempt with commands, look for a counterexample in up to six unused steps. |
+| `incremental` | Standard | Ask for small independent writes to prevent large responses. |
+
+**Standard tools** mean Bash in Harbor and the original five workspace operations plus approved Bash in the interactive CLI. **Project tools** include `listFiles`, `readFile`, `search`, `writeFile`, `editFile`, `deleteFile` and `bash`. The CLI automatically approves reads, listing and search. It requires confirmation for file changes, Bash and `verify`. Host search considers up to 2,000 files, skips files above 512 KiB and returns 40 matching lines per page. Container edits require a unique literal match in a text file up to 1 MiB. Container commands assume Bash and common Unix utilities. Every Harbor tool operates inside the trial, including when a path is absolute.
+
+**Retrieval** in `context`, `focused` and `direct` automatically sends up to 5,200 characters of paths and source excerpts to the chosen provider on each request. This can include sensitive project contents. The ranking uses filenames, prompt terms, entry points and common guides. It excludes hidden paths and common build trees. Its reads count toward the trial's command total and its excerpts toward input usage.
+
+**Limits** apply independently. `--max-output-tokens N` or `HARNESS_MAX_OUTPUT_TOKENS` sets the OpenRouter per-call cap, including reasoning and tool arguments. Default 4,096. Ollama controls its own output limit. A follow-up uses the same cap, history, approval policy and remaining step budget, and requires at least two unused steps. The file-only benchmark accepts the generation cap but has a fixed agent and no profiles.
 
 ## Measuring tool output
 
@@ -67,7 +89,7 @@ Use `--tool-output standard` or `--tool-output compact` with any suite. The CLI 
 | Read | 32 KiB of content, default 2,000 lines | 6 KiB of content, at most 120 lines plus line numbers and metadata |
 | List | 32 KiB of entries, default 2,000 entries | 6 KiB of entries, at most 48 entries plus metadata |
 
-Use the returned offset to request the next file page. For truncated Bash output, narrow the command or save the output to a file in the task. Harbor evaluates Bash only. The interactive CLI and the original file-only runner also use paginated file tools. The two policies share a prompt, tool schemas, command timeouts and step budget.
+Use the returned offset to request the next file page. For truncated Bash output, narrow the command or save the output to a file in the task. The read and list rows refer to the host and file-only tools. The optional Harbor file tools page reads at 200 lines by default (400 maximum, 120 in compact mode), listings at 80 paths and search at 40 hits. The two policies share a prompt, tool schemas, command timeouts and step budget.
 
 ## Compare two Harbor runs
 
@@ -82,6 +104,15 @@ pnpm benchmark:compare bench-results/harbor/BEFORE bench-results/harbor/AFTER
 The comparison requires completed harness jobs with matching task names, checksums, repetition counts, model, provider, requested route and step limit. It rejects exceptions and missing or invalid rewards. Check the actual backend in the per-call traces separately. Look at mean reward over **all attempts** first. Per-task time averages include only successful trials. The per-task changes table shows candidate minus baseline means across all trials. Command counts, tool bytes, total input, output tokens, uncached input and reported cost include failed attempts too. Tool bytes measure serialized tool results once at the OpenHarness session boundary. Input tokens include history sent again on subsequent calls. A missing usage counter yields an unknown total. Recheck speed on Ollama before inferring local latency from hosted runs.
 
 Harbor saves each job in `bench-results/harbor/<revision>-<timestamp>/`. Inspect the job's `result.json` for rewards and exceptions, each trial's `verifier/` for test output, and `agent/metrics.json` for model calls, command timings, exit codes and provider usage. Check the rewards even when the runner exits successfully. Keep logs local since third-party tests can print task data.
+
+### Compare multiple profiles
+
+```sh
+pnpm benchmark:report CONTROL_DIR CANDIDATE_DIR OTHER_DIR
+pnpm -s benchmark:report --csv CONTROL_DIR CANDIDATE_DIR OTHER_DIR > trials.csv
+```
+
+Use the printed job directories, omitting the final `result.json`. The report checks each candidate against the first job. It shows mean reward, calls, commands, length stops, fraction of attempts with a follow-up, usage and cost. Profiles, output sizes and response caps may differ **between** jobs but must be uniform **within** each job. Vary one setting at a time. Missing counters stay blank in CSV. The export includes job IDs, trial IDs, settings and measurements, without prompts, command text or generated code.
 
 ## Original file-only benchmark
 
