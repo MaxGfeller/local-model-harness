@@ -1,0 +1,19 @@
+# Muse Glimmer 1.5 on Terminal-Bench 2.0
+
+## Selection and controls
+
+Each arm uses its own tool loop on fresh Harbor task containers. The gateway pins Inworld on OpenRouter, low reasoning effort and 4,096 generated tokens per call for all arms. All have a ceiling of 500 requests per task, including any auxiliary calls. Agent timers exclude installation and grading. Measure solved tasks first, then output, uncached input, runtime and reported cost. Failures stay in the cost totals. Missing counters are unknown.
+
+The [task list](../arena/tasks.ts) pins 78 eligible names from 89. The other 11 are outside this evaluation because of cryptanalysis, credential recovery, offensive security or biological sequence work. No missing task counts as a pass or failure. The five-task comparison from the previous round was exploratory. In the single round containing all five tasks, our contract-tools and OpenCode with Opus 4.5 both passed 4/5 and missed the same cancellation assertion. Those runs do not establish relative harness strength.
+
+We use new Glimmer trials for all five harnesses. Installation pilots are outside the score. Of the development tasks, the first five repeat familiar prompts. The following 12 are reserved for validation before examining their traces or scores.
+
+- cobol-modernization, custom-memory-heap-crash, distribution-search, filter-js-from-html
+- git-multibranch, kv-store-grpc, openssl-selfsigned-cert, polyglot-rust-c
+- prove-plus-comm, raman-fitting, sparql-university, write-compressor
+
+## H12 • Check literal requirements independently
+
+The current default applied a transformation to a million lines, verified exact file equality twice and still lost the point. The source used an equivalent spelling of a command, omitting punctuation explicitly required by the prompt. Four of five verifier checks passed. An exit code and a correct output file did not prove compliance with the source constraint.
+
+Test `literal` against `recover` with identical tools and cutoff recovery. Add one general instruction to check the saved representation against exact requirements. No task name, verifier text, answer or extra generation pass. Compare across different languages and formats. A repeat of the motivating task alone is insufficient to change the default.

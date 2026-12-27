@@ -85,7 +85,7 @@ export async function* sendTurn(
   // cutoff warrants recovery. Ask for fresh tool calls, never replay a fragment.
   let reminder: string;
   let maxSteps = remaining;
-  if (variant === "recover" && result === "stopped" && finishReason === "length") {
+  if ((variant === "recover" || variant === "literal") && result === "stopped" && finishReason === "length") {
     reminder = "Your last response hit the output limit. Check what was actually saved. Continue the original task with short tool calls. Split long writes into small chunks, run the checks, then finish briefly.";
   } else if (result === "complete" && evidence.worked && variant === "review") {
     maxSteps = Math.min(remaining, 6);

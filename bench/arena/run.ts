@@ -5,12 +5,14 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { profile } from "../../src/profile.js";
 import { agents, launch, type Arm } from "./launch.js";
 import { memoryGiB, taskName, tasks, type Task } from "./tasks.js";
 import { outcome, summarize, type Outcome } from "./results.js";
 
 const { values } = parseArgs({
   options: {
+    profile: { type: "string", default: "recover" },
     task: { type: "string", multiple: true },
     arm: { type: "string", multiple: true },
     run: { type: "string", default: "v1" },
@@ -30,7 +32,9 @@ if (!Number.isSafeInteger(slots) || slots < 1) throw new Error("Expected positiv
 if (!/^[A-Za-z0-9_-]+$/.test(values.run)) throw new Error("Invalid run name.");
 if (new Set(arms).size !== arms.length || new Set(selected).size !== selected.length)
   throw new Error("Duplicate arm or task.");
+const variant = profile(values.profile);
 const root = join("bench-results/arena", values.run);
+const localProfile = join(root, "local-profile.txt");
 
 // Only remove the specific, previously absent tag that this job pulled.
 // Other projects, pre-existing images, containers and volumes are untouched.
@@ -96,7 +100,7 @@ async function runTask(task: Task, count: number) {
         const name = join(root, job);
         writeFileSync(name + ".started", new Date().toISOString(), { flag: "wx" });
         console.log(new Date().toISOString(), "start", job);
-        await launch(arm, task, root, job);
+        await launch(arm, task, root, job, variant);
         const row = outcome(root, job, arm, task);
         console.log(new Date().toISOString(), job, row?.reason ?? "unscored",
           row?.error ?? "", row?.calls ?? 0, "calls", row?.usd ?? "?");
@@ -117,6 +121,11 @@ async function main() {
   if (values.list) return console.log(selected.join("\n"));
   mkdirSync(root, { recursive: true });
   if (values.report) return report();
+  if (arms.includes("local")) {
+    if (!existsSync(localProfile)) writeFileSync(localProfile, variant, { flag: "wx" });
+    if (readFileSync(localProfile, "utf8") !== variant)
+      throw new Error("Use a separate --run for each local profile.");
+  }
   for (const arm of arms) {
     if (["local", "terminus"].includes(arm)) continue;
     if (!existsSync("bench-results/arena/packages/" + arm + ".tar.gz"))

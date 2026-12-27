@@ -81,7 +81,7 @@ test("review is a single bounded second pass on an unchanged baseline prompt", a
 });
 
 test("only an explicit length stop triggers one recovery within the remaining budget", async () => {
-  for (const variant of ["baseline", "recover"] as const) {
+  for (const variant of ["baseline", "recover", "literal"] as const) {
     for (const budget of [2, 3]) {
       const model = scripted(["length", "length", ""]);
       const session = createTerminalSession(model, async () => assert.fail("unexpected execution"), budget, variant);
@@ -89,7 +89,7 @@ test("only an explicit length stop triggers one recovery within the remaining bu
       for await (const event of sendTurn(session, "Fix it", evidence, undefined, variant)) {
         if (event.type === "error") throw event.error;
       }
-      const retry = variant === "recover" && budget === 3;
+      const retry = variant !== "baseline" && budget === 3;
       assert.equal(evidence.reminded, retry);
       assert.equal(model.doStreamCalls.length, retry ? 2 : 1);
       if (retry) assert.match(JSON.stringify(model.doStreamCalls[1]?.prompt), /Fix it.*output limit/);
@@ -143,13 +143,18 @@ test("the default changes no initial tools or instructions in either environment
   const model = scripted([]);
   const run = async () => ({ exitCode: 0, stdout: "", stderr: "" });
   for (const make of [
-    (variant: "recover" | "baseline") => createTerminalSession(model, run, 500, variant),
-    (variant: "recover" | "baseline") => createSession(".", model, () => false, 500, variant),
+    (variant: "recover" | "baseline" | "literal") => createTerminalSession(model, run, 500, variant),
+    (variant: "recover" | "baseline" | "literal") => createSession(".", model, () => false, 500, variant),
   ]) {
     const original = make("baseline").agent;
     const candidate: typeof original = make(defaultProfile).agent;
     assert.equal(candidate.systemPrompt, original.systemPrompt);
     assert.deepEqual(Object.keys(candidate.tools!), Object.keys(original.tools!));
     assert.equal(candidate.maxSteps, original.maxSteps);
+
+    const literal = make("literal").agent;
+    assert.deepEqual(Object.keys(literal.tools!), Object.keys(original.tools!));
+    assert.ok(literal.systemPrompt?.startsWith(original.systemPrompt!));
+    assert.match(literal.systemPrompt!, /Check the saved artifact/);
   }
 });

@@ -96,6 +96,10 @@ const contractInstructions = [
 
 const prompts = {
   standard: "",
+  literal:
+    "For tasks specifying a file format, interface or allowed commands, preserve the exact spelling, " +
+    "punctuation, order and delimiters requested, even where equivalent forms work. " +
+    "Check the saved artifact against those requirements separately from testing its behavior.",
   incremental:
     "Use short responses. Implement one small part at a time. Save it with one tool call before planning the next. " +
     "Aim for fewer than 50 lines per call. Test the combined result and summarize in one sentence.",

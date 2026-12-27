@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { once } from "node:events";
+import type { Profile } from "../../src/profile.js";
 import { taskName } from "./tasks.js";
 import { gateway, maxCalls, model, cap } from "./gateway.js";
 
@@ -14,7 +15,7 @@ export const agents = {
 };
 export type Arm = keyof typeof agents;
 
-export async function launch(arm: Arm, task: string, dir: string, job: string) {
+export async function launch(arm: Arm, task: string, dir: string, job: string, variant: Profile = "recover") {
   taskName(task);
   mkdirSync(dir, { recursive: true });
   const trace = join(dir, job + ".jsonl");
@@ -53,7 +54,7 @@ export async function launch(arm: Arm, task: string, dir: string, job: string) {
         HARNESS_ARENA_TRACE: arm === "local" ? join(dir, job + ".events") : undefined,
         HARNESS_ARENA_URL: base, HARNESS_ARENA_TOKEN: proxy.token, HARNESS_PROVIDER: "openrouter", HARNESS_MODEL: model,
         HARNESS_MAX_STEPS: String(maxCalls), HARNESS_MAX_OUTPUT_TOKENS: String(cap),
-        HARNESS_ROUTE: "inworld", HARNESS_PROFILE: "recover", HARNESS_TOOL_OUTPUT: "standard",
+        HARNESS_ROUTE: "inworld", HARNESS_PROFILE: variant, HARNESS_TOOL_OUTPUT: "standard",
       },
     });
     for (const stream of [child.stderr, child.stdout]) {
