@@ -47,3 +47,34 @@ Test `lean` on these five tasks and the R sampler. Compare to a fresh or existin
 One trial of `lean` announced work and stopped on step one without an action. The missing output failed the verifier. Another left a binary in the deliverable directory, the same failure observed independently in three other agents. Ordinary chat still permits text-only answers. The new execution-only option gives a no-action stop a single follow-up within the original budget. Never continue after a user denial, cancellation or error.
 
 Freeze `careful` before reading the 12 reserved results. Combine the remote timeout fix, bounded progress recovery, a short prompt for exact saved formats and client checks, separate scratch files and the no-action guard. Omit the dependency instruction. Compare a single fresh attempt per task against the original `recover` at 203eba4. This measures the combination. Attribution to individual components requires separate controls. Keep opt-in if held-out gains are inconclusive.
+
+## Development audit
+
+The first 24 local attempts include the five familiar prompts. At this checkpoint the original loop solved 19 of 23 graded tasks. SQL was ungraded. The order favored smaller images, so this is a diagnostic sample. A pass requires the task reward. Partial test counts below explain the result and confer no partial credit.
+
+| Task or group | Evidence in the original run |
+| --- | --- |
+| adaptive-rejection-sampler, code-from-image | The R install at 60 s and a combined OCR installation at 300 s ended the adapter before Glimmer received the result. Neither produced its deliverables. Both graded zero. |
+| query-optimize | The original query exceeded 120 s on the second call. The independent verifier exceeded 900 s, leaving no reward. Under H13 the command also timed out after 120 s. Glimmer used the response to aggregate once and returned 500 rows in under a second. Row count alone cannot establish equivalence. |
+| large-scale-text-editing | Byte equality passed, source syntax failed. Under H12 the saved command included the missing colon. A fresh pair passed on **both** sides, so the first difference could be sampling variation. |
+| configure-git-webserver | The original and timeout-aware controls recreated the repository after local testing. Both failed. H14 ran an SSH push and changed ownership of the repository and web root. The external check passed. One successful trial cannot identify which change was necessary. |
+| cancel-async-tasks | A trailing echo hid an assertion failure in a successful shell status. Glimmer checked the number of active workers under cancellation. All six external checks passed. This was a failure of the earlier five-task harness. |
+| build-cython-ext | 32 calls, 306 of 333 seconds in commands. Import tests revealed a missing module, a removed Python import and NumPy aliases. Repeated repository test failures prompted inspection of actual graph attributes. The final build passed 11/11. A blanket stop on repeated failed tests would have interrupted recovery. |
+| schemelike-metacircular-eval | 34 calls, 15,997 output tokens, peak input 47,366. Small identity and equality examples isolated the closure issue. The nested evaluator check was slow. The external test passed. This long success argues for preserving useful debugging context. |
+| largest-eigenval, llm-inference-batching-scheduler | Glimmer changed a slow single-vector method to subspace iteration and checked batching plans using the supplied metrics. Passed 3/3 and 6/6. Both used over 6,000 generated tokens, so a low task-wide token cap would be costly. |
+| financial-document-processor, count-dataset-tokens | 338 of 348 and 148 of 153 seconds were in shell commands. OCR and PDF extraction processed 17 documents. Dataset metadata identified the relevant fields. Both passed. |
+| build-pmars, nginx-request-logging, pypi-server | Used the source package for a headless build, checked the configured web service, and built and served a package. Passed 4/4, 8/8 and 1/1. Installation time dominated model time in all three. |
+| polyglot-c-py, regex-log | The C/Python file passed both interpreters without leaving an extra binary in the output directory. The regex was tested on synthetic edge cases. H16 lost both trials, one due to an extra binary and one due to a no-action stop. |
+| fix-git, git-leak-recovery, merge-diff-arc-agi-task | The agent inspected repository history, resolved the merge and checked the tree on fix-git. All three passed. The bundle merge also passed the behavioral check on the reconstructed transformation. |
+| constraints-scheduling, multi-source-data-merger, log-summary-date-ranges, sqlite-db-truncate | Passed in 3, 3, 5 and 6 calls. The date calculation received an independent check. Direct parsing recovered records from damaged SQLite pages. These short trajectories leave little room for a mandatory planning or review turn. |
+
+### Early controlled observations
+
+| Change | Original → candidate | Interpretation |
+| --- | --- | --- |
+| H12 literal, six pairs | 5/6 → 6/6 | Output 11,984 → 12,497, uncached input 13,338 → 14,232, cost $0.02219 → $0.02278. Only the motivating task changed. |
+| H13 remote timeout, R sampler | 0 → 0 | Partial installation was diagnosed and repaired. 5/9 checks passed, but the second generation cutoff left an incomplete implementation. |
+| H15 continuation, R sampler | 0 → 0 | 8/9 checks passed. The sampler rejected a valid invocation. Only one cutoff occurred so the new branch never ran. Two HTTP 429 responses lacked usage. |
+| H16 lean, first two pairs | 2/2 → 0/2 | Output fell from 7,615 to 2,271 because one trajectory stopped immediately. Reject a speed claim. |
+
+The [exact profiles](../../src/profile.ts) use agent-side controls only. Inspect a local run under `bench-results/arena/<run>/<job>.events`, `<job>.jsonl`, and `<job>/<trial>/verifier/`. Keep traces out of version control. The two primary files are an action timeline and per-request usage. Verifier output is available for analysis after the trial.
