@@ -126,6 +126,7 @@ export function searchTool(directory: string) {
       offset: z.number().int().positive().default(1),
     }),
     execute: async ({ query, dirPath, offset }, { abortSignal }) => {
+      if (/[\n\r\0]/.test(query)) throw new Error("Search for one line of literal text.");
       const matches: string[] = [];
       let count = 0;
       for (const file of await source.files(abortSignal, dirPath)) {

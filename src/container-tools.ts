@@ -51,12 +51,16 @@ export function createContainerTools(run: RunCommand, mode = toolOutput()) {
   const search = tool({
     description: "Find literal text in project files. Returns paths, line numbers and matching lines.",
     inputSchema: z.object({ query: z.string().min(1), dirPath: path.default("."), offset }),
-    execute: ({ query, dirPath, offset }, { abortSignal }) => execute(
-      `set -o pipefail; cd -- ${quote(dirPath)} && {
+    execute: ({ query, dirPath, offset }, { abortSignal }) => {
+      // grep treats a newline as a separator between alternative patterns.
+      if (/[\n\r\0]/.test(query)) throw new Error("Search for one line of literal text.");
+      return execute(
+        `set -o pipefail; cd -- ${quote(dirPath)} && {
         grep -rInF --exclude-dir=.git --exclude-dir=node_modules -- ${quote(query)} . || test $? = 1
       } | cut -c1-500 | sed -n '${offset},${offset + 39}p'`,
-      abortSignal,
-    ),
+        abortSignal,
+      );
+    },
   });
 
   const writeFile = tool({
@@ -88,7 +92,8 @@ wc -c < "$file"`, abortSignal,
         '[[ $text == *"$old"* ]] || { echo "No match. Read the file and retry." >&2; exit 1; }',
         'before=${text%%"$old"*}',
         'after=${text#*"$old"}',
-        '[[ $after != *"$old"* ]] || { echo "Multiple matches. Include more context." >&2; exit 1; }',
+        // %% finds the first match and % the last, including overlapping matches.
+        '[[ $before == "${text%"$old"*}" ]] || { echo "Multiple matches. Include more context." >&2; exit 1; }',
         'printf "%s%s%s" "$before" "$new" "$after" > "$file"',
         'echo "Replaced one match"',
       ].join("\n"), abortSignal);

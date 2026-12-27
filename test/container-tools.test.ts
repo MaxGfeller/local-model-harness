@@ -15,7 +15,7 @@ test("file tools preserve literal code and reject ambiguous edits", async (t) =>
   const tools = createContainerTools(hostBash(dir));
   const filePath = "sub dir/a'b $(touch unexpected)";
   const oldString = "a.b*\n'$&";
-  const content = "same same\n" + oldString + "\n\n";
+  const content = "aaa same same\n" + oldString + "\n\n";
   const newString = "$(touch unexpected) & $1";
   await tools.writeFile.execute!({ filePath, content }, options);
   const list = await tools.listFiles.execute!({ dirPath: ".", offset: 1, recursive: true }, options);
@@ -24,13 +24,16 @@ test("file tools preserve literal code and reject ambiguous edits", async (t) =>
   assert.deepEqual(result, { content: "2: a.b*\n" });
   const found = await tools.search.execute!({ dirPath: ".", query: "a.b*", offset: 1 }, options);
   assert.ok("content" in found && found.content?.includes(":2:a.b*"));
-  for (const invalid of ["same", "absent"]) {
+  await assert.rejects(async () =>
+    tools.search.execute!({ dirPath: ".", query: "a.b*\n", offset: 1 }, options), /one line/,
+  );
+  for (const invalid of ["same", "aa", "absent"]) {
     const failed = await tools.editFile.execute!({ filePath, oldString: invalid, newString }, options);
     assert.ok("error" in failed);
     assert.equal(await readFile(join(dir, filePath), "utf8"), content);
   }
   await tools.editFile.execute!({ filePath, oldString, newString }, options);
-  assert.equal(await readFile(join(dir, filePath), "utf8"), "same same\n" + newString + "\n\n");
+  assert.equal(await readFile(join(dir, filePath), "utf8"), "aaa same same\n" + newString + "\n\n");
   await tools.deleteFile.execute!({ filePath }, options);
   assert.deepEqual(await readdir(dir), ["sub dir"]);
   assert.deepEqual(await readdir(join(dir, "sub dir")), []);
