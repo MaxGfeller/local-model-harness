@@ -23,7 +23,14 @@ test("comparison only aggregates tasks scored by every agent and validates check
   };
   const other: Outcome = { ...base, arm: "pi", reason: "timeout", score: 0, usd: null };
   const result = summarize([base, other, { ...base, task: "regex-log" }], ["local", "pi"]);
-  assert.deepEqual(result.map(r => [r.matched, r.solved, r.usd]), [[1, 1, 0.1], [1, 0, null]]);
+  assert.deepEqual(result.map(r => [r.matched, r.solved, r.measured, r.usd]),
+    [[1, 1, 0, null], [1, 0, 0, null]]);
+  const completePair = summarize([
+    base, other, { ...base, task: "regex-log" },
+    { ...other, task: "regex-log", usd: 0.2, output: 45 },
+  ], ["local", "pi"]);
+  assert.deepEqual(completePair.map(r => [r.matched, r.measured, r.generated, r.usd]),
+    [[2, 1, 30, 0.1], [2, 1, 45, 0.2]]);
   assert.equal(summarize([base, { ...other, score: null }], ["local", "pi"])[0]?.matched, 0);
   assert.throws(() => summarize([base, base], ["local"]));
   assert.throws(() => summarize([base, { ...other, checksum: "v2" }], ["local", "pi"]));

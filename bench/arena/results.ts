@@ -67,15 +67,22 @@ export function summarize(rows: Outcome[], arms: Arm[]) {
     byTask.set(row.task, group);
   }
   const matched = [...byTask.values()].filter(group => arms.every(arm => group.has(arm)));
+  // Keep all valid rewards. For efficiency, compare the intersection where
+  // every participant has all four counters, even after a failed request.
+  const measured = matched.filter(group => arms.every(arm => {
+    const row = group.get(arm)!;
+    return row.output != null && row.uncached != null && row.elapsedMs != null && row.usd != null;
+  }));
   return arms.map(arm => {
     const trials = matched.map(group => group.get(arm)!);
+    const complete = measured.map(group => group.get(arm)!);
     function sum(key: "output" | "uncached" | "elapsedMs" | "usd") {
-      if (!trials.length || trials.some(row => row[key] == null)) return null;
-      return Number(trials.reduce((n, row) => n + row[key]!, 0).toFixed(6));
+      if (!complete.length) return null;
+      return Number(complete.reduce((n, row) => n + row[key]!, 0).toFixed(6));
     }
     return {
       arm, solved: trials.filter(row => row.score === 1).length, matched: trials.length,
-      generated: sum("output"), uncached: sum("uncached"), elapsedMs: sum("elapsedMs"), usd: sum("usd"),
+      measured: complete.length, generated: sum("output"), uncached: sum("uncached"), elapsedMs: sum("elapsedMs"), usd: sum("usd"),
       incomplete: rows.filter(row => row.arm === arm && row.score == null).length,
     };
   });

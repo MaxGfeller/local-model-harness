@@ -83,8 +83,9 @@ function report() {
     const csv = [Object.keys(rows[0]!).join(",")];
     for (const row of rows) csv.push(Object.values(row).join(","));
     const dest = join(root, "summary-" + arms.join("-") + ".csv");
-    writeFileSync(dest + ".tmp", csv.join("\n") + "\n");
-    renameSync(dest + ".tmp", dest);
+    const temp = dest + "." + process.pid + ".tmp";
+    writeFileSync(temp, csv.join("\n") + "\n");
+    renameSync(temp, dest);
   }
 }
 
