@@ -58,7 +58,7 @@ function continuation(
 ) {
   const first = !evidence.reminded;
   if (recoversCutoff(variant) && result === "stopped" && reason === "length") {
-    if (!first && (!["progress", "careful", "elastic"].includes(variant) || !toolReturned || evidence.continuations >= 3)) return;
+    if (!first && (!["progress", "careful", "elastic", "bounded"].includes(variant) || !toolReturned || evidence.continuations >= 3)) return;
     return {
       maxSteps: remaining,
       reminder: first

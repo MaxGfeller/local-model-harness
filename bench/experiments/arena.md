@@ -129,3 +129,9 @@ The follow-up sample pairs careful and elastic on polyglot-rust-c, bn-fit-modify
 After H19 lost Raman and doubled uncached input, retain the existing elastic build at `a7c02be` unchanged. Compare against the original `203eba4` on eight tasks without a baseline trial at selection time. The primary outcome is the binary reward difference. Record expansion frequency and cost as well. This is a comparison of two configurations with different response budgets. It cannot isolate the prompt, timeout handling or cutoff response.
 
 Use build-pov-ray, caffe-cifar-10, gpt2-codegolf, hf-model-inference, make-doom-for-mips, pytorch-model-recovery, tune-mjcf and video-processing. Reuse the single already planned expandB attempt on gpt2-codegolf. Count it once. Experiments overlap and their scores must not be pooled.
+
+## H22 • Bound new output after long tool histories
+
+On make-mips-interpreter, careful used 194 calls. Peak input reached 278,774 tokens. The external grader could not find a generated frame. On short tasks, removing output may cost more follow-up reads. Keep the first 64 KiB of Bash results at their normal limits. Apply the existing 4 KiB shared stdout/stderr budget to subsequent results. Preserve the existing prefix and avoid a separate summary call.
+
+Compare `bounded` against the fixed-budget careful arm of the follow-up sample on the same seven tasks. Compare peak context, calls, uncached input, time, cost and verified solves. Track whether the policy actually fired. All are development tasks.

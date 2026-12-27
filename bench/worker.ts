@@ -76,7 +76,7 @@ let toolErrors = 0;
 console.error = () => {};
 try {
   const events = sendTurn(session, withContext(instruction, context), evidence, undefined, variant, {
-    requireAction: variant === "careful" || variant === "elastic",
+    requireAction: settings[variant].prompt === "careful",
     recoveryModel,
   });
   for await (const event of events) {

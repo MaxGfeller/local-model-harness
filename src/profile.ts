@@ -11,6 +11,7 @@ export const settings = {
   "contract-tools": { tools: "project", prompt: "contract", preload: false },
   review: { tools: "bash", prompt: "standard", preload: false },
   incremental: { tools: "standard", prompt: "incremental", preload: false },
+  bounded: { tools: "standard", prompt: "careful", preload: false },
   elastic: { tools: "standard", prompt: "careful", preload: false },
   careful: { tools: "standard", prompt: "careful", preload: false },
   lean: { tools: "standard", prompt: "lean", preload: false },
@@ -26,7 +27,7 @@ export type Profile = keyof typeof settings;
 export const profiles = Object.keys(settings) as Profile[];
 
 export function recoversCutoff(variant: Profile) {
-  const recoverable: Profile[] = ["progress", "recover", "targets", "crosscheck", "literal", "consumer", "lean", "careful", "elastic"];
+  const recoverable: Profile[] = ["bounded", "progress", "recover", "targets", "crosscheck", "literal", "consumer", "lean", "careful", "elastic"];
   return recoverable.includes(variant);
 }
 

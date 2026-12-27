@@ -69,3 +69,15 @@ test("compact file pages advance with explicit large limits and wide characters"
   assert.equal(page.count, 48);
   assert.match(page.status!, /offset=49/);
 });
+
+test("bounded Bash switches only after 64 KiB and isolates histories", async () => {
+  const response = { stdout: "é".repeat(8192), stderr: "", exitCode: 7 };
+  const make = () => bashTool(async () => response, "bounded");
+  const input = { command: "check", timeoutMs: 3000 };
+  const first = make();
+  for (let i = 0; i < 4; i++) {
+    assert.deepEqual(await first.execute!(input, options), response);
+  }
+  assert.deepEqual(await first.execute!(input, options), compactShellResult(response));
+  assert.deepEqual(await make().execute!(input, options), response);
+});

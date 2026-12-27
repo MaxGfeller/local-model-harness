@@ -54,7 +54,7 @@ export function createSession(
     {
       ...(tools !== "bash" && createWorkspaceTools(directory)),
       ...(tools === "project" && { search: searchTool(directory) }),
-      bash: bashTool(run),
+      bash: bashTool(run, variant === "bounded" ? "bounded" : undefined),
       ...(prompt === "verify" && { verify: verificationTool(run) }),
     },
     (call) => ["readFile", "listFiles", "search"].includes(call.toolName) || confirm(call),
@@ -149,7 +149,7 @@ export function createTerminalSession(
     model,
     {
       ...(tools === "project" && createContainerTools(execute)),
-      bash: bashTool(execute),
+      bash: bashTool(execute, variant === "bounded" ? "bounded" : undefined),
       ...(prompt === "verify" && { verify: verificationTool(execute) }),
     },
     () => true,

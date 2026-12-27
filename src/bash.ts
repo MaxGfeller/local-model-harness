@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import type { ShellResult } from "@openharness/core";
 import { tool } from "ai";
 import { z } from "zod";
-import { compactShellResult, toolOutput } from "./tool-output.js";
+import { compactShellResult, toolOutput, type ToolOutput } from "./tool-output.js";
 
 export type RunCommand = (
   command: string,
@@ -16,7 +16,12 @@ export function limitOutput(text: string) {
   return text.slice(0, 2000) + "\n… output truncated …\n" + text.slice(-10000);
 }
 
-export function bashTool(run: RunCommand, mode = toolOutput()) {
+// Count returned bytes per tool instance. Changing only future observations
+// keeps prior messages intact for caching and avoids a summarization call.
+const fullOutputBytes = 64 * 1024;
+
+export function bashTool(run: RunCommand, mode: ToolOutput | "bounded" = toolOutput()) {
+  let returnedBytes = 0;
   return tool({
     description:
       "Run a non-interactive Bash command. Each call starts in the initial working directory. Check exitCode, stdout and stderr.",
@@ -26,8 +31,13 @@ export function bashTool(run: RunCommand, mode = toolOutput()) {
     }),
     execute: async ({ command, timeoutMs }, { abortSignal }) => {
       const result = await run(command, timeoutMs, abortSignal);
-      if (mode === "compact") return compactShellResult(result);
-      return { ...result, stdout: limitOutput(result.stdout), stderr: limitOutput(result.stderr) };
+      if (mode === "compact" || (mode === "bounded" && returnedBytes >= fullOutputBytes)) {
+        return compactShellResult(result);
+      }
+      const stdout = limitOutput(result.stdout);
+      const stderr = limitOutput(result.stderr);
+      if (mode === "bounded") returnedBytes += Buffer.byteLength(stdout) + Buffer.byteLength(stderr);
+      return { ...result, stdout, stderr };
     },
   });
 }
