@@ -135,3 +135,35 @@ Use build-pov-ray, caffe-cifar-10, gpt2-codegolf, hf-model-inference, make-doom-
 On make-mips-interpreter, careful used 194 calls. Peak input reached 278,774 tokens. The external grader could not find a generated frame. On short tasks, removing output may cost more follow-up reads. Keep the first 64 KiB of Bash results at their normal limits. Apply the existing 4 KiB shared stdout/stderr budget to subsequent results. Preserve the existing prefix and avoid a separate summary call.
 
 Compare `bounded` against the fixed-budget careful arm of the follow-up sample on the same seven tasks. Compare peak context, calls, uncached input, time, cost and verified solves. Track whether the policy actually fired. All are development tasks.
+
+## Follow-up results
+
+| Trial | Scored | Solved | Output | Uncached input | Agent seconds | USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| H18, seven new pairs | 7 | 3 → 3 | 84,224 → 43,909 | 122,846 → 21,245 | 5,782 → 2,675 | .3771 → .0920 |
+| H19, independent checks | 6 | 5 → 4 | 51,597 → 64,283 | 26,212 → 56,838 | 1,649 → 1,574 | .1151 → .1797 |
+| H20, numeric targets | 6 | 4 → 3 | 48,341 → 38,876 | 30,186 → 32,262 | 1,075 → 634 | .1106 → .0733 |
+| H21, validation | 7 | 2 → 3 | 68,972 → 51,323 | 92,700 → 71,533 | 3,050 → 4,435 | .3292 → .1859 |
+| H22, bounded output | 7 | 3 → 4 | 101,575 → 86,086 | 169,851 → 65,066 | 5,782 → 3,733 | .4794 → .2531 |
+
+Seconds include all scored pairs. The paired token and cost columns cover five pairs for H18 and H21, six for H22 and all six for H19 and H20. Missing requests and timed-out connections are excluded from both sides of each usage comparison. Some of the apparent savings are from failing earlier.
+
+**H18** gained the Rust/C++ polyglot without using a larger response. SQLite coverage regressed while building dependencies. Neither result isolates the extra capacity. The compressor remains the strongest evidence for the budget change, and remains a development task.
+
+**H19** lost Raman. The fresh control passed both Raman and ReLU. The candidate's independent checks also passed ReLU. Both failed ELF. In the five-arm comparison, mini and Terminus passed ELF, so an unsupported interpretation of the example warrants investigation. Adding a blanket check increased cost.
+
+**H20** gained portfolio optimization and lost circuit-fibsqrt and extract-elf. The fresh control passed CoreWars. In the earlier five-arm runs, mini tested multiple parameter values with a reusable script and reran it after selecting the final version. Reporting results accurately did not make our original 71 wins sufficient. The candidate's circuit run stopped after two length cutoffs.
+
+**H21** gained the Hugging Face service. Both attempts encountered a 300-second download timeout. The control exited before the API existed and failed all four tests. The candidate received exit 124, checked the partial cache, wrote the service, resumed in the background, recovered from a second timeout, and probed the HTTP endpoint including a missing field. It passed after about 879 of 900 seconds. This is a concrete reason to keep the timeout adapter. Both PyTorch recovery verifiers timed out, leaving seven comparable tasks. Neither this single win nor H17 establishes a general advantage.
+
+**H22** only truncated results on two tasks. In the MIPS interpreter, peak input fell from 278,774 to 141,136, but both attempts timed out. On reverse path tracing both solved the task. Peak input rose from 78,408 to 85,327 and generated tokens rose from 17,351 to 46,219. The only gained point, Rust/C++, came before any truncation. Do not credit the output cap with the win.
+
+### Additional trace audit
+
+- The baseline G-code reader inspected 3D projections, fixed an extrusion parser, then guessed an object label after 79 calls. It failed content verification. The GPT-2 implementation met the byte limit with 4,883 bytes but generated a repeated word. Glimmer acknowledged it lacked a reference check. Both used long trajectories with little external evidence of correctness.
+- Path tracing passed after compiling and rendering in a separate directory. The reverse problem claimed identical output. The last command reported stderr agreement, but the grader measured image similarity of 0.9685 against a threshold above 0.995. Video processing exited successfully and serialized TOML, while the reported takeoff was a frame outside the accepted range.
+- The Windows install passed two of four tests. The verifier found no VGA configuration and insufficient screen change on simulated keyboard input. The segmentation demo converted all 48 examples, then the external invocation failed and downstream checks could not find the CSV. Missing output generated many failed checks from one initial failure.
+- Training FastText, setting up Caffe, installing Stan, compiling OCaml and extracting moves all ended inside a command in the original adapter. The OCaml run had already modified the source. The new timeout behavior would return control to the model. These observations alone cannot say how many would then pass.
+- Both Torch parallelism verifiers exceeded their time budgets. The PyTorch CLI and Mailman had agent command timeouts followed by missing verifier rewards. No score is inferred. On some trials the verifier script explicitly returned zero while its own dependencies were missing, including the original R and video-move extraction runs. Keep these zeros in the reported result and flag the grading limitation.
+
+To reproduce the offline comparisons on this machine, use `pnpm benchmark:arena --run <candidate> --against <control>`. The run names are v7/v1, sanity/v1, repeatB/repeatA, v9/v9control, v10/v10control, and v12/expandA. For the follow-up H18 and H21 groups, filter expandB/expandA and expandB/v1 respectively using repeated `--task` arguments from the named samples. The first H18 round uses v8 with the compressor control in v7 and the other three controls in sanity.
