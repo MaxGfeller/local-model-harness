@@ -53,7 +53,7 @@ export function createSession(
   return session(
     model,
     {
-      ...(variant !== "direct" && variant !== "contract" && createWorkspaceTools(directory)),
+      ...(variant !== "direct" && variant !== "contract" && variant !== "review" && createWorkspaceTools(directory)),
       ...(hasProjectTools(variant) && { search: searchTool(directory) }),
       bash: bashTool(run),
       ...(variant === "verify" && { verify: verificationTool(run) }),
@@ -96,14 +96,14 @@ const contractInstructions = [
 ].join(" ");
 
 function hasProjectTools(variant: Profile) {
-  return variant !== "baseline" && variant !== "direct" && variant !== "contract";
+  return variant !== "baseline" && variant !== "direct" && variant !== "contract" && variant !== "review";
 }
 
 function terminalInstructions(variant: Profile) {
   if (variant === "contract" || variant === "contract-tools") {
     return "Complete the task in the isolated terminal environment.\n" + contractInstructions;
   }
-  if (variant === "baseline") {
+  if (variant === "baseline" || variant === "review") {
     return "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
   }
   if (variant === "focused" || variant === "direct") {

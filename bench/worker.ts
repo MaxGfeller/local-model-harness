@@ -66,7 +66,7 @@ let toolErrors = 0;
 // Avoid the SDK logging request bodies to the subprocess pipe.
 console.error = () => {};
 try {
-  for await (const event of sendTurn(session, withContext(instruction, context), evidence)) {
+  for await (const event of sendTurn(session, withContext(instruction, context), evidence, undefined, profile() === "review")) {
     // Measure what the model receives after output limiting. Keep no shell text.
     if (event.type === "tool.done" || event.type === "tool.error") {
       const value = event.type === "tool.done" ? event.output : event.error;

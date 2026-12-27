@@ -41,6 +41,7 @@ export async function* sendTurn(
   prompt: string,
   evidence: Evidence,
   signal?: AbortSignal,
+  review = false,
 ): AsyncGenerator<SessionEvent> {
   let steps = 0;
   let complete = false;
@@ -53,18 +54,20 @@ export async function* sendTurn(
 
   const { agent } = session;
   const remaining = agent.maxSteps - steps;
-  if (!agent.tools?.verify || !complete || remaining < 2 || signal?.aborted ||
-      evidence.declined || evidence.status === "passed" || !evidence.worked) return;
+  if (!complete || remaining < 2 || signal?.aborted || evidence.declined || !evidence.worked) return;
+  if (!review && (!agent.tools?.verify || evidence.status === "passed")) return;
 
   evidence.reminded = true;
   const followUp = new Session({
     agent: new Agent({
       name: agent.name, model: agent.model, tools: agent.tools, approve: agent.approve,
-      maxSteps: remaining, instructions: false, systemPrompt: agent.systemPrompt,
+      maxSteps: review ? Math.min(remaining, 6) : remaining, instructions: false, systemPrompt: agent.systemPrompt,
     }),
   });
   followUp.messages = session.messages;
-  const reminder = "Harness reminder: no passing verify result covers the final changes. " +
+  const reminder = review
+    ? "Review the actual solution against the original request. Find a small counterexample that the existing checks missed, focusing on edge cases and exact constraints. Test it. Only change code for a demonstrated problem, then rerun the check. Stop after one review and summarize briefly."
+    : "Harness reminder: no passing verify result covers the final changes. " +
     "Check the original requirements with a targeted test, repair any failure, or explain why verification is unavailable.";
   for await (const event of followUp.send(reminder, { signal })) {
     evidence.observe(event);

@@ -62,3 +62,19 @@ test("only a successful check after the last potential mutation counts", () => {
   evidence.observe({ type: "tool.error", toolCallId: "no", toolName: "verify", error: "ToolDeniedError: denied" });
   assert.equal(evidence.declined, true);
 });
+
+test("review is a single bounded second pass on an unchanged baseline prompt", async () => {
+  const model = scripted(["bash", "", ...Array(7).fill("bash")]);
+  const execute = async () => ({ exitCode: 0, stdout: "", stderr: "" });
+  const session = createTerminalSession(model, execute, 500, "review");
+  const control = createTerminalSession(model, execute, 500, "baseline");
+  assert.equal(session.agent.systemPrompt, control.agent.systemPrompt);
+  assert.deepEqual(Object.keys(session.agent.tools!), Object.keys(control.agent.tools!));
+  const evidence = new Evidence();
+  for await (const event of sendTurn(session, "Fix it", evidence, undefined, true)) {
+    if (event.type === "error") throw event.error;
+  }
+  assert.equal(model.doStreamCalls.length, 8);
+  assert.equal(evidence.reminded, true);
+  assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /counterexample/);
+});

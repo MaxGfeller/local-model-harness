@@ -109,7 +109,7 @@ export function startTerminal(
         ? await projectContext(workspaceSource(directory), prompt, controller.signal)
         : "";
       if (context) transcript.notice("Included project excerpts (" + context.length + " characters)");
-      const events = sendTurn(session, withContext(prompt, context), evidence, controller.signal);
+      const events = sendTurn(session, withContext(prompt, context), evidence, controller.signal, variant === "review");
       for await (const event of events) {
         if (event.type === "turn.start" && evidence.reminded) transcript.notice("Checking final changes…");
         if (controller.signal.aborted || event.type === "reasoning.delta") continue;

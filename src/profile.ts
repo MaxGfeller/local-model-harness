@@ -1,4 +1,4 @@
-export const profiles = ["baseline", "tools", "context", "verify", "focused", "direct", "contract", "contract-tools"] as const;
+export const profiles = ["baseline", "tools", "context", "verify", "focused", "direct", "contract", "contract-tools", "review"] as const;
 export type Profile = (typeof profiles)[number];
 
 export function preloads(variant: Profile) {

@@ -29,3 +29,7 @@ A passing self-check in H3 still missed invalid input. H6 (`contract`) asks the 
 ### A separate per-call limit
 
 H8 tests 8,192 versus 4,096 hosted output tokens per model call with the original Bash-only baseline and the same 500-step budget. Two incomplete editing attempts (control and H6) ended with exactly 4,096 generated tokens and no edit. Record finish reasons on new calls. Compare repeated runs, including the tasks that did not hit the original limit. Do not attribute earlier failures to truncation from the count alone.
+
+### Counterexample review
+
+H9 (`review`) leaves the initial Bash-only session identical to baseline. If the model used a command and completed, spend at most six remaining steps on one targeted search for a counterexample. Repair only demonstrated defects. This tests whether a fresh look at the requirements helps more than enforcing an exit code. It uses the same model and history, without verifier feedback.
