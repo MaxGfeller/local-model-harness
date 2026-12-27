@@ -136,3 +136,45 @@ test("hosted inference uses the selected per-call limit", async (t) => {
   await runTask(fixture, { ...hosted, maxOutputTokens: outputLimit() });
   assert.equal(limit, 8192);
 });
+
+test("an interrupted streamed command cannot reach the runner or be replayed on recovery", async (t) => {
+  const { createModel } = await import("../src/model.js");
+  const { createTerminalSession } = await import("../src/agent.js");
+  const { Evidence, sendTurn } = await import("../src/verification.js");
+  const requests: string[] = [];
+  const commands: string[] = [];
+
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    requests.push(String(init.body));
+    if (requests.length > 3) return reply({ content: "Done" }, "stop");
+    // The SDK returns malformed JSON as a tool error and can keep going.
+    // A later response cutoff with no tool call must use the harness fallback.
+    if (requests.length === 2) return reply({ content: "Checking the" }, "length");
+    const partial = requests.length === 1;
+    const args = partial ? '{"command":"unfinished' : JSON.stringify({ command: "pwd" });
+    return reply({
+      tool_calls: [{
+        index: 0,
+        id: "call-" + requests.length,
+        type: "function",
+        function: { name: "bash", arguments: args },
+      }],
+    }, partial ? "length" : "tool_calls");
+  });
+
+  const model = createModel("ollama", "test");
+  const session = createTerminalSession(model, async (command) => {
+    commands.push(command);
+    return { stdout: "/app", stderr: "", exitCode: 0 };
+  }, 5, "recover");
+  const evidence = new Evidence();
+  for await (const event of sendTurn(session, "Check the directory", evidence, undefined, "recover")) {
+    if (event.type === "error") throw event.error;
+    if (event.type === "done") assert.equal(event.result, "complete");
+  }
+  assert.deepEqual(commands, ["pwd"]);
+  assert.equal(requests.length, 4);
+  assert.match(requests[1]!, /Invalid input for tool bash/);
+  assert.match(requests[2]!, /output limit/);
+  assert.equal(evidence.reminded, true);
+});
