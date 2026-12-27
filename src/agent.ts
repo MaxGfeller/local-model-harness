@@ -3,7 +3,7 @@ import type { LanguageModel, ToolSet } from "ai";
 import { bashTool, hostBash, type RunCommand } from "./bash.js";
 import { createContainerTools } from "./container-tools.js";
 import { checkInstructions, verificationTool } from "./verification.js";
-import { profile } from "./profile.js";
+import { profile, type Profile } from "./profile.js";
 import { toolOutput } from "./tool-output.js";
 import { createWorkspaceTools, searchTool } from "./workspace.js";
 
@@ -47,13 +47,14 @@ export function createSession(
   variant = profile(),
 ) {
   const run = hostBash(directory);
-  const extras = variant === "verify" ? checkInstructions :
+  const extras = variant === "contract" || variant === "contract-tools" ? contractInstructions :
+    variant === "verify" ? checkInstructions :
     variant === "focused" || variant === "direct" ? focusedInstructions : "";
   return session(
     model,
     {
-      ...(variant !== "direct" && createWorkspaceTools(directory)),
-      ...(variant !== "direct" && variant !== "baseline" && { search: searchTool(directory) }),
+      ...(variant !== "direct" && variant !== "contract" && createWorkspaceTools(directory)),
+      ...(hasProjectTools(variant) && { search: searchTool(directory) }),
       bash: bashTool(run),
       ...(variant === "verify" && { verify: verificationTool(run) }),
     },
@@ -87,7 +88,21 @@ export const focusedInstructions = `Source shown in the request is already inspe
 Act directly without narrating steps. Batch related operations. Keep the implementation small.
 Test the requested behavior including edge cases, fix failures, then report the outcome in one sentence.`;
 
-function terminalInstructions(variant: ReturnType<typeof profile>) {
+const contractInstructions = [
+  "Silently map each requirement to a check. Preserve working behavior.",
+  "For constrained inputs, accept only the specified grammar. Validate the entire input before converting values.",
+  "Batch work. Run assertions covering normal, boundary, malformed and interacting cases where applicable.",
+  "Check the final artifacts against every explicit constraint. Report changes and test outcome in one sentence.",
+].join(" ");
+
+function hasProjectTools(variant: Profile) {
+  return variant !== "baseline" && variant !== "direct" && variant !== "contract";
+}
+
+function terminalInstructions(variant: Profile) {
+  if (variant === "contract" || variant === "contract-tools") {
+    return "Complete the task in the isolated terminal environment.\n" + contractInstructions;
+  }
   if (variant === "baseline") {
     return "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
   }
@@ -108,7 +123,7 @@ export function createTerminalSession(
   return session(
     model,
     {
-      ...(variant === "baseline" || variant === "direct" ? {} : createContainerTools(execute)),
+      ...(hasProjectTools(variant) && createContainerTools(execute)),
       bash: bashTool(execute),
       ...(variant === "verify" && { verify: verificationTool(execute) }),
     },

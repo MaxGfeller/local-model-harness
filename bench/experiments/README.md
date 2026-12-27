@@ -21,3 +21,7 @@ Use the same Muse Glimmer 1.5 model via OpenRouter, Inworld route, low effort, 5
 ### Refinement after screening H1
 
 The baseline and tools profiles each passed 5/6. Container executions per attempt rose from 3.5 to 11.5, and initial H2 traces showed repeated reads of supplied files. H4 (`focused`) keeps H2 retrieval and tools, but explicitly tells the model which material it already saw, to batch operations, test edge cases and finish concisely. H5 (`direct`) keeps H4's prompt and retrieval with Bash alone. Compare H4 to H2 and H5 to H4. Both include the cost of initial reads.
+
+### Testing the quality of checks
+
+A passing self-check in H3 still missed invalid input. H6 (`contract`) asks the model to derive assertions from requirements, validate before conversion and check the final artifacts. It uses the single Bash tool without prefetching. H7 (`contract-tools`) uses the same instructions with the full file and search tools. Compare H6 to baseline and H7 to H6 on the same screen. There are no task identifiers, examples from hidden tests or task-specific rules in the prompt.
