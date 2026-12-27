@@ -1,0 +1,19 @@
+# Small-model experiment log
+
+We optimize for tasks solved under the same step and time limits. With similar solve rates, prefer fewer generated tokens, then less uncached input and lower agent time. Overlapping jobs and hosted inference make timing noisy. A single pass or failure is a lead to investigate.
+
+## Decisions
+
+- [Phase 1, compact output](tool-output.md) stays opt-in. Smaller responses did not consistently reduce total work.
+- The current control is the original Bash-only Harbor agent with standard output. The interactive control retains its five workspace tools and approval-gated Bash.
+
+## Next experiments
+
+| ID | Change | Prediction and comparison |
+| --- | --- | --- |
+| H1 | Add dedicated container file operations and literal code search alongside Bash. | Compared with the control, typed operations should reduce quoting mistakes and generated tokens. Track tool use and failures. |
+| H2 | Supply a bounded initial view of the project using the same safe read operations. | Compared with H1, relevant starting context should reduce exploratory model turns. Count automatic reads and their prompt cost too. |
+| H3 | Give the agent a named verification tool and request evidence after the last change. | Compared with H1, one bounded reminder when a check is missing or failed should catch incomplete solutions. Track checks, extra turns and cost. |
+| H4 | Use the findings to refine the most promising approach, then validate on other tasks. | Require a second matched comparison before making any default change. |
+
+Use the same Muse Glimmer 1.5 model via OpenRouter, Inworld route, low effort, 500-step cap and standard output. Start with repeated booking, sheet and warehouse trials, where earlier runs showed mistakes. Reserve the other three projects, both CLI repairs and a Terminal-Bench 2.0 sample for validation. Keep task instructions, tests, and deadlines fixed. Never show hidden tests or verifier results to a running agent. Compare complete jobs including failures and record any exceptions separately.
