@@ -81,7 +81,7 @@ test("review is a single bounded second pass on an unchanged baseline prompt", a
 });
 
 test("only an explicit length stop triggers one recovery within the remaining budget", async () => {
-  for (const variant of ["baseline", "recover", "literal", "consumer"] as const) {
+  for (const variant of ["baseline", "recover", "literal", "consumer", "lean"] as const) {
     for (const budget of [2, 3]) {
       const model = scripted(["length", "length", ""]);
       const session = createTerminalSession(model, async () => assert.fail("unexpected execution"), budget, variant);

@@ -96,6 +96,10 @@ const contractInstructions = [
 
 const prompts = {
   standard: "",
+  lean:
+    "Prefer installed programs and standard libraries. If a dependency is missing, install the smallest " +
+    "sufficient package, skip optional dependencies (apt-get --no-install-recommends) and verify it loads. " +
+    "Use timeoutMs=300000 for lengthy installs and builds. Probe slow workloads on a small sample first.",
   consumer:
     "For services or installed software, verify the final state from a fresh client's perspective. " +
     "Exercise the requested workflow with the intended permissions and interface, including writes. " +

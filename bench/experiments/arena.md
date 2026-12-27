@@ -35,3 +35,9 @@ Compare `consumer` to the same timeout-aware build on configure-git-webserver, n
 The timeout-aware R run recovered the package installation and passed five of nine checks. It hit the 4,096-token limit at steps 6 and 33, with 26 completed tool calls in between. At the second cutoff 4,093 tokens were reasoning. Sampling still failed, and the requested test function and sample files were missing.
 
 The `progress` profile keeps the first recovery unchanged. After that it permits up to two more continuations only following completed tool calls. No extra calls for ordinary stops or consecutive cutoffs. Keep the original approval policy, shared 500-step budget, and response limit. Compare to the timeout-aware control. Record whether additional continuations actually fired.
+
+## H16 • Minimize installation work
+
+In the original run, an install command occupied 282 of 348 seconds on financial-document-processor. A 300-second command attempting to install two OCR stacks stopped code-from-image. Package setup also occupied 110 seconds on the Git deployment, 50 seconds on regex-log and 29 seconds on the C/Python polyglot.
+
+Test `lean` on these five tasks and the R sampler. Compare to a fresh or existing timeout-aware control with no other prompt changes. Measure command duration and verified solves, including the risk of skipping a needed dependency. Network load and shared Docker resources can dominate wall time.
