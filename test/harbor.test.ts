@@ -82,3 +82,16 @@ test("Harbor project images contain only initial code and every final check stay
     assert.ok((await verify(task.files, checks)).failures.length > 0);
   }
 });
+
+test("report compares profiles and output limits but rejects a mixture within a job", () => {
+  const base = trial(1, 500);
+  const experiment = {
+    ...base,
+    agent_result: { metadata: { ...base.agent_result.metadata, profile: "tools", maxOutputTokens: 8192 } },
+  };
+  const report = compareJobs([base], [experiment]);
+  assert.equal(report.averages.before.profile, "baseline");
+  assert.equal(report.averages.after.profile, "tools");
+  assert.equal(report.averages.after.maxOutputTokens, 8192);
+  assert.throws(() => compareJobs([base, base], [experiment, base]), /Mixed output/);
+});

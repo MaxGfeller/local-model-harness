@@ -1,7 +1,8 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
-interface Trial {
+export interface Trial {
+  trial_name?: string;
   task_name: string;
   task_checksum: string;
   agent_info: { name: string; model_info: { name: string; provider: string } };
@@ -11,6 +12,17 @@ interface Trial {
       maxOutputTokens?: number | null;
       elapsedMs: number;
       commands: number;
+      calls?: number;
+      failedCommands?: number;
+      retrievalCommands?: number;
+      contextBytes?: number;
+      toolCalls?: Record<string, number>;
+      toolErrors?: number;
+      checks?: number;
+      checkStatus?: string;
+      reminded?: boolean;
+      lengthStops?: number;
+      result?: string;
       toolOutput?: string;
       profile?: string;
       toolResultBytes?: number;
@@ -95,6 +107,7 @@ export function compareJobs(before: Trial[], after: Trial[]) {
       maxOutputTokens: [...limits][0],
       trials: trials.length,
       reward: average(trials, (t) => t.verifier_result.rewards.reward),
+      calls: average(trials, (t) => t.agent_result.metadata.calls ?? null),
       commands: average(trials, (t) => t.agent_result.metadata.commands),
       toolBytes: average(trials, (t) => t.agent_result.metadata.toolResultBytes ?? null),
       input: average(trials, (t) => t.agent_result.metadata.input ?? null),
