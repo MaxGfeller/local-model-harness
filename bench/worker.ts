@@ -1,3 +1,4 @@
+import { recordEvent } from "./arena/trace.js";
 import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
 import { containerSource, projectContext, withContext } from "../src/context.js";
@@ -71,7 +72,10 @@ let toolErrors = 0;
 console.error = () => {};
 try {
   for await (const event of sendTurn(session, withContext(instruction, context), evidence, undefined, variant)) {
-    // Measure what the model receives after output limiting. Keep no shell text.
+    if (process.env.HARNESS_ARENA_TRACE) {
+      recordEvent(process.env.HARNESS_ARENA_TRACE, event, performance.now() - start);
+    }
+    // Measure the actual serialized results, including errors.
     if (event.type === "tool.done" || event.type === "tool.error") {
       const value = event.type === "tool.done" ? event.output : event.error;
       toolCalls[event.toolName] = (toolCalls[event.toolName] ?? 0) + 1;
