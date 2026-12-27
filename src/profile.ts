@@ -10,6 +10,7 @@ export const settings = {
   contract: { tools: "bash", prompt: "contract", preload: false },
   "contract-tools": { tools: "project", prompt: "contract", preload: false },
   review: { tools: "bash", prompt: "standard", preload: false },
+  incremental: { tools: "standard", prompt: "incremental", preload: false },
   recover: { tools: "standard", prompt: "standard", preload: false },
 } as const;
 

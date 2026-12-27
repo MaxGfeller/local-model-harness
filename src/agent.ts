@@ -96,6 +96,9 @@ const contractInstructions = [
 
 const prompts = {
   standard: "",
+  incremental:
+    "Use short responses. Implement one small part at a time. Save it with one tool call before planning the next. " +
+    "Aim for fewer than 50 lines per call. Test the combined result and summarize in one sentence.",
   focused: focusedInstructions,
   contract: contractInstructions,
   verify: checkInstructions,
@@ -107,7 +110,8 @@ function terminalInstructions(variant: Profile) {
     return "Complete the task in the isolated terminal environment.\n" + prompts[prompt];
   }
   if (tools !== "project") {
-    return "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
+    const base = "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
+    return prompts[prompt] ? base + "\n" + prompts[prompt] : base;
   }
   return "You are in an isolated terminal environment. Use file tools to inspect and change code, Bash to build and test. Complete the task in the environment and verify the result." +
     (prompt === "verify" ? "\n" + checkInstructions : "");

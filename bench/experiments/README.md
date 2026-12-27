@@ -37,3 +37,7 @@ H9 (`review`) leaves the initial Bash-only session identical to baseline. If the
 ### Conditional continuation
 
 H10 (`recover`) keeps the original model request, but allows a single continuation when the final response explicitly reports an output cutoff. Ask the model to inspect saved state and split edits. Keep the same per-call limit and total step budget. Compare with baseline at a deliberately constrained 2,048 tokens per call, then check generalization separately. This stress test cannot establish a gain at the normal limit.
+
+### Preventing oversized calls
+
+H11 (`incremental`) tests prevention instead of recovery. Five of six control attempts at 2,048 tokens ended with a cutoff. An early recovery on Sheet hit the same limit twice. Add a short instruction to save one small piece at a time, aiming for fewer than 50 lines per call. Keep baseline tools and disable follow-ups. Compare with H10 and baseline on the constrained screen and with baseline at the normal limit. Count total output, including extra planning between calls.
