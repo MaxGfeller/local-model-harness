@@ -90,3 +90,9 @@ Compare `elastic` to `careful` on write-compressor, adaptive-rejection-sampler, 
 The ReLU run checked a subset of its output before an IndexError. Glimmer then claimed all rows matched. The verifier reported six unmatched rows. The ELF extractor emitted 701 entries at an assumed base address. The grader found zero coverage. Both the original and careful Raman fits missed the two peak checks.
 
 Compare a short instruction to seek independent evidence with a fresh timeout-aware recover control, at 4,096 tokens. Fix the sample before launch. Use model-extraction-relu-logits, extract-elf, raman-fitting, distribution-search, largest-eigenval and circuit-fibsqrt. Check for false success claims as well as reward, time and tokens. These tasks are development data.
+
+## H20 • Check measurable bounds together
+
+The original CoreWars trial measured 71 wins where the request required 75. It reported the count accurately but stopped four wins short. A good aggregate concealed an unsatisfied individual constraint. Several tasks combine correctness with a size or speed target.
+
+Compare `targets` with fresh `recover` controls on winning-avg-corewars, distribution-search, circuit-fibsqrt, portfolio-optimization, write-compressor and extract-elf. Both have the remote timeout fix and one cutoff recovery. The candidate adds one instruction on explicit bounds. Measure whether it checks all requirements on a single final artifact. No mandatory extra model call.

@@ -4,7 +4,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { createSession, createTerminalSession } from "../src/agent.js";
 import { defaultProfile } from "../src/profile.js";
-import { Evidence, sendTurn } from "../src/verification.js";
+import { Evidence, hasTarget, sendTurn } from "../src/verification.js";
 
 function scripted(names: string[]) {
   return new MockLanguageModelV3({
@@ -229,4 +229,20 @@ test("elastic switches budgets only after a length stop and resets on the next t
   assert.equal(recoveryModel.doStreamCalls.length, 2);
   assert.match(JSON.stringify(recoveryModel.doStreamCalls[0]?.prompt), /Change.*output limit/);
   assert.match(JSON.stringify(initial.doStreamCalls[2]?.prompt), /Follow up/);
+});
+
+test("targets adds one instruction only for explicit bounds and preserves step limits", async () => {
+  for (const prompt of ["At least 75%", "within `1e-10`", "at most 2500 bytes", "<32,000 lines", "n ≥ 2"]) {
+    assert.ok(hasTarget(prompt));
+  }
+  for (const prompt of ["Python 3.12", "under /app", "for 2 files", "at most 15 seconds"]) {
+    const model = scripted(["length", ""]);
+    const session = createTerminalSession(model, async () => assert.fail(), 3, "targets");
+    for await (const event of sendTurn(session, prompt, new Evidence(), undefined, "targets")) {
+      if (event.type === "error") throw event.error;
+    }
+    assert.equal(model.doStreamCalls.length, 2);
+    const history = JSON.stringify(model.doStreamCalls[1]?.prompt);
+    assert.equal(history.split("pass/fail assertion").length, prompt.startsWith("at most") ? 2 : 1);
+  }
 });

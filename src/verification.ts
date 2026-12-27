@@ -82,6 +82,17 @@ function continuation(
   }
 }
 
+// Do not extract task-specific answers or treat every number as a target.
+// This only selects a general strategy for prompts with measurable bounds.
+export function hasTarget(text: string) {
+  return /(?:[<>≤≥]=?|\b(?:at least|at most|less than|more than|no more than|under|within|up to))\s*[`$]?\d|\btolerance\b/i.test(text);
+}
+
+const targetReminder =
+  "Turn each measurable requirement into a pass/fail assertion. Test all bounds together " +
+  "on the saved result. Keep the best valid version while improving unmet targets. " +
+  "If a bound remains unmet or untested, say which one.";
+
 /** Keep one public turn, one approval policy and one shared step budget. */
 export async function* sendTurn(
   session: Session,
@@ -95,6 +106,9 @@ export async function* sendTurn(
     recoveryModel?: Agent["model"];
   } = {},
 ): AsyncGenerator<SessionEvent> {
+  if (variant === "targets" && hasTarget(prompt)) {
+    prompt += "\n\nHarness reminder: " + targetReminder;
+  }
   const { agent } = session;
   let current = session;
   let model = agent.model;
