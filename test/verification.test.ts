@@ -189,3 +189,23 @@ test("progress allows separated cutoffs but stops on consecutive ones or an exha
     if (retries > 1) assert.match(JSON.stringify(model.doStreamCalls[3]?.prompt), /Fix it.*check failed.*again/);
   }
 });
+
+test("an execution-only task can recover a premature stop once without changing chat", async () => {
+  for (const requireAction of [false, true]) {
+    for (const responds of [false, true]) {
+      const model = scripted(responds ? ["", "bash", ""] : ["", ""]);
+      let calls = 0;
+      const session = createTerminalSession(model, async () => {
+        calls++;
+        return { exitCode: 0, stdout: "ok", stderr: "" };
+      }, 500, "careful");
+      const evidence = new Evidence();
+      for await (const event of sendTurn(session, "Fix", evidence, undefined, "careful", { requireAction })) {
+        if (event.type === "error") throw event.error;
+      }
+      assert.equal(calls, Number(requireAction && responds));
+      assert.equal(evidence.continuations, Number(requireAction));
+      assert.equal(model.doStreamCalls.length, requireAction ? (responds ? 3 : 2) : 1);
+    }
+  }
+});

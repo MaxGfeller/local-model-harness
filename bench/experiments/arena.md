@@ -41,3 +41,9 @@ The `progress` profile keeps the first recovery unchanged. After that it permits
 In the original run, an install command occupied 282 of 348 seconds on financial-document-processor. A 300-second command attempting to install two OCR stacks stopped code-from-image. Package setup also occupied 110 seconds on the Git deployment, 50 seconds on regex-log and 29 seconds on the C/Python polyglot.
 
 Test `lean` on these five tasks and the R sampler. Compare to a fresh or existing timeout-aware control with no other prompt changes. Measure command duration and verified solves, including the risk of skipping a needed dependency. Network load and shared Docker resources can dominate wall time.
+
+## H17 • Validate a combined candidate on unseen tasks
+
+One trial of `lean` announced work and stopped on step one without an action. The missing output failed the verifier. Another left a binary in the deliverable directory, the same failure observed independently in three other agents. Ordinary chat still permits text-only answers. The new execution-only option gives a no-action stop a single follow-up within the original budget. Never continue after a user denial, cancellation or error.
+
+Freeze `careful` before reading the 12 reserved results. Combine the remote timeout fix, bounded progress recovery, a short prompt for exact saved formats and client checks, separate scratch files and the no-action guard. Omit the dependency instruction. Compare a single fresh attempt per task against the original `recover` at 203eba4. This measures the combination. Attribution to individual components requires separate controls. Keep opt-in if held-out gains are inconclusive.

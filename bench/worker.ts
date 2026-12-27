@@ -71,7 +71,10 @@ let toolErrors = 0;
 // Avoid the SDK logging request bodies to the subprocess pipe.
 console.error = () => {};
 try {
-  for await (const event of sendTurn(session, withContext(instruction, context), evidence, undefined, variant)) {
+  const events = sendTurn(session, withContext(instruction, context), evidence, undefined, variant, {
+    requireAction: variant === "careful",
+  });
+  for await (const event of events) {
     if (process.env.HARNESS_ARENA_TRACE) {
       recordEvent(process.env.HARNESS_ARENA_TRACE, event, performance.now() - start);
     }

@@ -96,6 +96,10 @@ const contractInstructions = [
 
 const prompts = {
   standard: "",
+  careful:
+    "Check saved files against exact format and command requirements, including punctuation. " +
+    "Keep temporary test artifacts outside the deliverables. For services and installed software, " +
+    "verify the final state as a fresh client with the intended permissions after cleanup.",
   lean:
     "Prefer installed programs and standard libraries. If a dependency is missing, install the smallest " +
     "sufficient package, skip optional dependencies (apt-get --no-install-recommends) and verify it loads. " +

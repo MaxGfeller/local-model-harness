@@ -58,7 +58,7 @@ function continuation(
 ) {
   const first = !evidence.reminded;
   if (recoversCutoff(variant) && result === "stopped" && reason === "length") {
-    if (!first && (variant !== "progress" || !toolReturned || evidence.continuations >= 3)) return;
+    if (!first && ((variant !== "progress" && variant !== "careful") || !toolReturned || evidence.continuations >= 3)) return;
     return {
       maxSteps: remaining,
       reminder: first
@@ -89,9 +89,12 @@ export async function* sendTurn(
   evidence: Evidence,
   signal?: AbortSignal,
   variant: Profile = profile(),
+  // Only execution tasks require action. A chat question can be answered directly.
+  { requireAction = false } = {},
 ): AsyncGenerator<SessionEvent> {
   const { agent } = session;
   let current = session;
+  let attemptedTool = false;
   let steps = 0;
   let total: TokenUsage | undefined;
   let turn: Extract<SessionEvent, { type: "turn.done" }> | undefined;
@@ -105,7 +108,8 @@ export async function* sendTurn(
     for await (const event of current.send(prompt, { signal })) {
       evidence.observe(event);
       if (event.type === "turn.start" && current !== session) continue;
-      if (event.type === "tool.done") toolReturned = true;
+      if (event.type === "tool.start" || event.type === "tool.error") attemptedTool = true;
+      if (event.type === "tool.done") toolReturned = attemptedTool = true;
       if (event.type === "error") failed = true;
       if (event.type === "step.start" || event.type === "step.done") {
         if (event.type === "step.start") steps++;
@@ -121,9 +125,17 @@ export async function* sendTurn(
     }
     if (current !== session) session.messages = current.messages;
     const remaining = agent.maxSteps - steps;
-    const next = done && turnFinished && remaining >= 2 && !failed && !signal?.aborted && !evidence.declined
-      ? continuation(variant, evidence, done.result, finishReason, toolReturned, remaining, !!agent.tools?.verify)
-      : undefined;
+    let next;
+    if (done && turnFinished && remaining >= 2 && !failed && !signal?.aborted && !evidence.declined) {
+      if (requireAction && !attemptedTool && !evidence.reminded && done.result === "complete" && finishReason === "stop") {
+        next = {
+          maxSteps: remaining,
+          reminder: "No command ran. If the task is actionable, use a tool now to perform it and check the result. Otherwise explain the blocker.",
+        };
+      } else {
+        next = continuation(variant, evidence, done.result, finishReason, toolReturned, remaining, !!agent.tools?.verify);
+      }
+    }
     if (!next) {
       if (done) yield done;
       if (turn) yield turn;
