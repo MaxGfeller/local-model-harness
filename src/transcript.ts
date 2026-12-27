@@ -22,8 +22,8 @@ function diffLine(value: unknown, prefix: string) {
 }
 
 function toolLabel({ toolName, input }: ToolCallInfo) {
-  if (toolName === "bash")
-    return "bash  " + plain(String((input as { command?: string })?.command));
+  if (toolName === "bash" || toolName === "verify")
+    return toolName + "  " + plain(String((input as { command?: string })?.command));
   const args = input as { filePath?: string; dirPath?: string };
   const path = replaceControlCharacters(String(args?.filePath ?? args?.dirPath ?? "."));
   return `${toolName}  ${chalk.bold(path)}`;
@@ -31,7 +31,7 @@ function toolLabel({ toolName, input }: ToolCallInfo) {
 
 export function changePreview(call: ToolCallInfo) {
   const args = call.input as Record<string, unknown>;
-  if (call.toolName === "bash") {
+  if (call.toolName === "bash" || call.toolName === "verify") {
     const warning = "Host Bash · can access files outside this project and the network";
     const question = "Run this command?  y yes  ·  n no  ·  Esc cancel turn";
     return new Text(
@@ -103,7 +103,7 @@ export class Transcript extends Container {
       case "tool.error": {
         const call = this.calls.get(event.toolCallId);
         if (!call) break;
-        if (event.toolName === "bash" && event.type === "tool.done") {
+        if ((event.toolName === "bash" || event.toolName === "verify") && event.type === "tool.done") {
           const { exitCode, stdout, stderr } = event.output as {
             exitCode: number;
             stdout?: string;

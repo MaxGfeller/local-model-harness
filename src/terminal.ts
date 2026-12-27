@@ -11,6 +11,10 @@ import {
 } from "@earendil-works/pi-tui";
 import { AISDKError } from "ai";
 import type { ToolCallInfo } from "@openharness/core";
+import { preloads, type Profile } from "./profile.js";
+import { projectContext, withContext } from "./context.js";
+import { workspaceSource } from "./workspace.js";
+import { Evidence, sendTurn } from "./verification.js";
 import { createSession } from "./agent.js";
 import { createModel, type Provider } from "./model.js";
 import { accent, editorTheme, muted } from "./theme.js";
@@ -26,6 +30,7 @@ export function startTerminal(
   provider: Provider,
   modelName: string,
   maxSteps: number,
+  variant: Profile,
 ) {
   const model = createModel(provider, modelName);
   const ui = new TuiMainScreen(new ProcessTerminal());
@@ -37,14 +42,14 @@ export function startTerminal(
   const title =
     accent.bold("◆ Local Harness") +
     muted(`  /  ${provider}  /  `) +
-    replaceControlCharacters(modelName);
+    replaceControlCharacters(modelName) + muted("  /  " + variant);
   ui.addChild(new Text(title + "\n" + muted(replaceControlCharacters(directory)), 1, 1));
   ui.addChild(transcript);
   ui.addChild(controls);
 
   let turn: AbortController | undefined;
   let answer: ((allowed: boolean) => void) | undefined;
-  let session = createSession(directory, model, confirmChange, maxSteps);
+  let session = createSession(directory, model, confirmChange, maxSteps, variant);
 
   function showEditor() {
     controls.clear();
@@ -99,13 +104,23 @@ export function startTerminal(
       if (args.length !== 1 || !AISDKError.isInstance(args[0])) logError(...args);
     };
     try {
-      for await (const event of session.send(prompt, { signal: controller.signal })) {
+      const evidence = new Evidence();
+      const context = preloads(variant)
+        ? await projectContext(workspaceSource(directory), prompt, controller.signal)
+        : "";
+      if (context) transcript.notice("Included project excerpts (" + context.length + " characters)");
+      const events = sendTurn(session, withContext(prompt, context), evidence, controller.signal);
+      for await (const event of events) {
+        if (event.type === "turn.start" && evidence.reminded) transcript.notice("Checking final changes…");
         if (controller.signal.aborted || event.type === "reasoning.delta") continue;
         if (event.type === "step.start")
           loader.setMessage(`Step ${event.stepNumber}/${maxSteps}  ·  Esc cancel`);
         if (event.type === "retry") loader.setMessage(`Retry ${event.attempt}  ·  Esc cancel`);
         transcript.append(event);
         ui.requestRender();
+      }
+      if (variant === "verify" && evidence.worked && evidence.status !== "passed") {
+        transcript.notice("No passing verification after the last change or command.");
       }
     } catch (error) {
       if (!controller.signal.aborted) transcript.notice(String(error));
@@ -124,7 +139,7 @@ export function startTerminal(
     if (!prompt || turn) return;
     if (prompt === "/exit") return ui.stop();
     if (prompt === "/clear") {
-      session = createSession(directory, model, confirmChange, maxSteps);
+      session = createSession(directory, model, confirmChange, maxSteps, variant);
       transcript.clear();
       ui.requestRender();
       return;

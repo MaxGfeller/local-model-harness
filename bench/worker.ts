@@ -2,7 +2,7 @@ import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
 import { containerSource, projectContext, withContext } from "../src/context.js";
 import { Evidence, sendTurn } from "../src/verification.js";
-import { profile } from "../src/profile.js";
+import { preloads, profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import type { RunCommand } from "../src/bash.js";
 import { createModel, defaultModel, parseProvider } from "../src/model.js";
@@ -52,7 +52,7 @@ const run: RunCommand = (command, timeoutMs) => {
   return result;
 };
 
-const context = ["context", "focused", "direct"].includes(profile())
+const context = preloads(profile())
   ? await projectContext(containerSource(run), instruction)
   : "";
 const retrievalCommands = actions.length;

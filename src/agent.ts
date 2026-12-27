@@ -5,7 +5,7 @@ import { createContainerTools } from "./container-tools.js";
 import { checkInstructions, verificationTool } from "./verification.js";
 import { profile } from "./profile.js";
 import { toolOutput } from "./tool-output.js";
-import { createWorkspaceTools } from "./workspace.js";
+import { createWorkspaceTools, searchTool } from "./workspace.js";
 
 export function stepLimit(value = process.env.HARNESS_MAX_STEPS ?? "500") {
   const limit = Number(value);
@@ -44,13 +44,23 @@ export function createSession(
   model: LanguageModel,
   confirm: ApproveFn,
   maxSteps = stepLimit(),
+  variant = profile(),
 ) {
+  const run = hostBash(directory);
+  const extras = variant === "verify" ? checkInstructions :
+    variant === "focused" || variant === "direct" ? focusedInstructions : "";
   return session(
     model,
-    { ...createWorkspaceTools(directory), bash: bashTool(hostBash(directory)) },
-    (call) => call.toolName === "readFile" || call.toolName === "listFiles" || confirm(call),
+    {
+      ...(variant !== "direct" && createWorkspaceTools(directory)),
+      ...(variant !== "direct" && variant !== "baseline" && { search: searchTool(directory) }),
+      bash: bashTool(run),
+      ...(variant === "verify" && { verify: verificationTool(run) }),
+    },
+    (call) => ["readFile", "listFiles", "search"].includes(call.toolName) || confirm(call),
     maxSteps,
-    "Work in the selected project. Use Bash for commands and run relevant tests to verify changes.",
+    "Work in the selected project. Use Bash for commands and run relevant tests to verify changes." +
+      (extras ? "\n" + extras : ""),
   );
 }
 

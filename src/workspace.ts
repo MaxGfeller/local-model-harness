@@ -89,3 +89,59 @@ export function createWorkspaceTools(directory: string, mode = toolOutput()) {
 
   return { readFile, writeFile, editFile, deleteFile, listFiles };
 }
+
+// Search and automatic context must use the same path checks as readFile.
+// Skip hidden files and large dependency trees before opening any content.
+export function workspaceSource(directory: string) {
+  const fs = new Workspace({ cwd: realpathSync(directory), maxFileSize: 512 * 1024 });
+  return {
+    async files(signal?: AbortSignal, root = ".") {
+      const queue = [root];
+      const paths: string[] = [];
+      for (let i = 0; i < queue.length && i < 500; i++) {
+        signal?.throwIfAborted();
+        const dir = queue[i]!;
+        const entries = await fs.readdir(dir);
+        for (const entry of entries) {
+          if (entry.name.startsWith(".") || ["node_modules", "dist", "build"].includes(entry.name)) continue;
+          const file = join(dir, entry.name);
+          if (entry.isDirectory && queue.length < 500) queue.push(file);
+          if (entry.isFile) paths.push(file);
+          if (paths.length >= 2000) return paths;
+        }
+      }
+      return paths;
+    },
+    read: (file: string) => fs.readFile(file),
+  };
+}
+
+export function searchTool(directory: string) {
+  const source = workspaceSource(directory);
+  return tool({
+    description: "Search up to 2000 project files for literal text. Narrow dirPath for large projects.",
+    inputSchema: z.object({
+      query: z.string().min(1),
+      dirPath: z.string().default("."),
+      offset: z.number().int().positive().default(1),
+    }),
+    execute: async ({ query, dirPath, offset }, { abortSignal }) => {
+      const matches: string[] = [];
+      let count = 0;
+      for (const file of await source.files(abortSignal, dirPath)) {
+        abortSignal?.throwIfAborted();
+        // An unreadable, linked or oversized file cannot contribute results.
+        const text = await source.read(file).catch(() => "");
+        if (text.includes("\0") || !text.includes(query)) continue;
+        const lines = text.split("\n");
+        for (const [i, line] of lines.entries()) {
+          const index = line.indexOf(query);
+          if (index < 0 || ++count < offset) continue;
+          if (matches.length === 40) return { matches, nextOffset: count };
+          matches.push(file + ":" + (i + 1) + ": " + line.slice(Math.max(0, index - 120), index + 180));
+        }
+      }
+      return { matches };
+    },
+  });
+}

@@ -77,3 +77,16 @@ test("focused and direct vary only the tool menu and keep commands in the trial"
   });
   assert.match(command, /remote/);
 });
+
+test("host verification requires approval and cannot be routed through search", async () => {
+  const requested: string[] = [];
+  const { agent } = createSession(".", new MockLanguageModelV3(), (call) => {
+    requested.push(call.toolName);
+    return false;
+  }, 50, "verify");
+  for (const toolName of ["verify", "bash", "search"]) {
+    assert.ok(agent.tools?.[toolName]);
+    assert.equal(await agent.approve!({ toolName, toolCallId: "1", input: {} }), toolName === "search");
+  }
+  assert.deepEqual(requested, ["verify", "bash"]);
+});

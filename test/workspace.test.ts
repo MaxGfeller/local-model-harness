@@ -66,3 +66,22 @@ test("file operations reject escapes, links, Git metadata and directory deletion
   await assert.rejects(async () => tools.deleteFile.execute!({ filePath: "." }, options));
   assert.equal(await readFile(outside, "utf8"), "original");
 });
+
+test("literal search and automatic context stay inside the workspace", async (t) => {
+  const { root } = await fixture(t);
+  const { searchTool, workspaceSource } = await import("../src/workspace.js");
+  const { projectContext } = await import("../src/context.js");
+  const outside = join(root, "..", "outside.js");
+  await writeFile(outside, "needle private");
+  await writeFile(join(root, ".env.js"), "needle private");
+  await writeFile(join(root, "main.js"), "needle public");
+  await symlink(outside, join(root, "other.js"));
+  await link(outside, join(root, "alias.js"));
+  const search = searchTool(root);
+  const input = { query: "needle", offset: 1, dirPath: "." };
+  assert.deepEqual(await search.execute!(input, options), { matches: ["main.js:1: needle public"] });
+  await assert.rejects(async () => search.execute!({ ...input, dirPath: ".." }, options));
+  const context = await projectContext(workspaceSource(root), "needle");
+  assert.match(context, /needle public/);
+  assert.doesNotMatch(context, /needle private/);
+});
