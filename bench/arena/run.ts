@@ -5,6 +5,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { claimAttempt, planAttempt } from "./queue.js";
 import { paired } from "./compare.js";
 import { profile } from "../../src/profile.js";
 import { agents, launch, type Arm } from "./launch.js";
@@ -91,19 +92,18 @@ function report() {
 
 let stop = false;
 async function runTask(task: Task, count: number) {
-  const pending = arms.filter(arm => {
+  const pending = arms.flatMap(arm => {
     const { index, row } = latest(arm, task);
-    return !index || (row?.score == null && values.retry);
+    return planAttempt(arm, task, index, row?.score, !!values.retry);
   });
   if (!pending.length) return;
   const release = await installImage(task);
   try {
     async function next() {
       while (pending.length && !stop) {
-        const arm = pending.shift()!;
-        const job = arm + "-" + task + "-" + (latest(arm, task).index + 1);
+        const { arm, job } = pending.shift()!;
+        if (!claimAttempt(root, job)) continue;
         const name = join(root, job);
-        writeFileSync(name + ".started", new Date().toISOString(), { flag: "wx" });
         console.log(new Date().toISOString(), "start", job);
         await launch(arm, task, root, job, variant);
         const row = outcome(root, job, arm, task);

@@ -1,3 +1,4 @@
+import { claimAttempt, planAttempt } from "../bench/arena/queue.js";
 import { paired } from "../bench/arena/compare.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -76,4 +77,20 @@ test("paired comparison counts regressions and reports metric-specific coverage"
   assert.throws(() => paired([row], [{ ...row, checksum: "new" }]));
   assert.throws(() => paired([row, row], []));
   assert.equal(paired([], []).metrics[0]?.control, null);
+});
+
+test("overlapping workers claim one planned attempt and only retry unscored jobs explicitly", t => {
+  const root = mkdtempSync(join(tmpdir(), "queue-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const plan = (index: number, score?: number | null, retry = false) =>
+    planAttempt("pi", "fix-git", index, score, retry);
+  const first = plan(0);
+  const queued = plan(0);
+  assert.equal(claimAttempt(root, first[0]!.job), true);
+  assert.equal(claimAttempt(root, queued[0]!.job), false);
+  assert.deepEqual(plan(1), []);
+  assert.deepEqual(plan(1, 0, true), []);
+  assert.deepEqual(plan(1, 1, true), []);
+  assert.equal(plan(1, null, true)[0]?.job, "pi-fix-git-2");
+  assert.throws(() => claimAttempt(join(root, "missing"), "job"), /ENOENT/);
 });
