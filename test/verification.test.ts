@@ -161,3 +161,31 @@ test("the default changes no initial tools or instructions in either environment
     assert.match(consumer.systemPrompt!, /intended permissions/);
   }
 });
+
+test("progress allows separated cutoffs but stops on consecutive ones or an exhausted budget", async () => {
+  for (const { script, budget, retries } of [
+    { script: ["length", "length"], budget: 20, retries: 1 },
+    { script: ["length", "bash", "length"], budget: 4, retries: 1 },
+    { script: ["length", "bash", "length", "bash", ""], budget: 5, retries: 2 },
+    { script: ["length", "bash", "length", "bash", "length", "bash", "length"], budget: 500, retries: 3 },
+  ]) {
+    const model = scripted(script);
+    const session = createTerminalSession(model, async () => ({
+      exitCode: 1, stdout: "", stderr: "check failed",
+    }), budget, "progress");
+    const evidence = new Evidence();
+    const steps = [];
+    const turns = [];
+    for await (const event of sendTurn(session, "Fix it", evidence, undefined, "progress")) {
+      if (event.type === "error") throw event.error;
+      if (event.type === "step.start") steps.push(event.stepNumber);
+      if (event.type === "turn.start" || event.type === "turn.done" || event.type === "done") turns.push(event.type);
+      if (event.type === "turn.done") assert.equal(event.usage.outputTokens, script.length);
+      if (event.type === "done") assert.equal(event.totalUsage.inputTokens, script.length);
+    }
+    assert.equal(evidence.continuations, retries);
+    assert.deepEqual(steps, script.map((_, i) => i + 1));
+    assert.deepEqual(turns, ["turn.start", "done", "turn.done"]);
+    if (retries > 1) assert.match(JSON.stringify(model.doStreamCalls[3]?.prompt), /Fix it.*check failed.*again/);
+  }
+});

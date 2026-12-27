@@ -101,6 +101,7 @@ send({
     checks: evidence.checks,
     checkStatus: evidence.status,
     reminded: evidence.reminded,
+    continuations: evidence.continuations,
     retrievalCommands,
     contextBytes: Buffer.byteLength(context),
     toolCalls,

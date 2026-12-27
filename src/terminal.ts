@@ -114,7 +114,7 @@ export function startTerminal(
       for await (const event of events) {
         if (evidence.reminded && !announcedFollowUp) {
           announcedFollowUp = true;
-          transcript.notice(recoversCutoff(variant) ? "Output limit reached. Resuming once…" : "Checking final changes…");
+          transcript.notice(recoversCutoff(variant) ? "Output limit reached. Resuming…" : "Checking final changes…");
         }
         if (controller.signal.aborted || event.type === "reasoning.delta") continue;
         if (event.type === "step.start")

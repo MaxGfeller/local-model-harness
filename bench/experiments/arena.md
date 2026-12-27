@@ -29,3 +29,9 @@ Keep the original prompt and model. Enforce the timeout within the remote shell,
 On configure-git-webserver the agent made two successful pushes locally as root. It then removed and recreated the bare repository, rewrote the hook, emptied the web directory and checked the server root. The verifier's client received a 404 for the pushed file. The logs establish the gap in coverage, but do not isolate a single cause for the failed deployment.
 
 Compare `consumer` to the same timeout-aware build on configure-git-webserver, nginx-request-logging, pypi-server and build-cython-ext. Ask for the actual client workflow after cleanup with the intended permissions. Keep this instruction opt-in. Inspect the final action and test results, as well as cost.
+
+## H15 • Continue after separated response cutoffs
+
+The timeout-aware R run recovered the package installation and passed five of nine checks. It hit the 4,096-token limit at steps 6 and 33, with 26 completed tool calls in between. At the second cutoff 4,093 tokens were reasoning. Sampling still failed, and the requested test function and sample files were missing.
+
+The `progress` profile keeps the first recovery unchanged. After that it permits up to two more continuations only following completed tool calls. No extra calls for ordinary stops or consecutive cutoffs. Keep the original approval policy, shared 500-step budget, and response limit. Compare to the timeout-aware control. Record whether additional continuations actually fired.

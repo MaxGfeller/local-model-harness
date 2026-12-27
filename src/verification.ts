@@ -16,7 +16,8 @@ export const checkInstructions =
 export class Evidence {
   status: "none" | "passed" | "failed" = "none";
   checks = 0;
-  reminded = false;
+  continuations = 0;
+  get reminded() { return this.continuations > 0; }
   worked = false;
   declined = false;
 
@@ -48,8 +49,40 @@ function combinedUsage(first: TokenUsage, second: TokenUsage): TokenUsage {
   };
 }
 
-/** One optional follow-up after a premature finish. Reuse history, the
- * approval callback and only the unused portion of the original step budget. */
+// A second or third cutoff can happen many commands after the first one.
+// Only offer another attempt after a tool has actually returned. Never replay
+// partial JSON or spend the entire task budget on consecutive length stops.
+function continuation(
+  variant: Profile, evidence: Evidence, result: string, reason: string | undefined,
+  toolReturned: boolean, remaining: number, hasVerify: boolean,
+) {
+  const first = !evidence.reminded;
+  if (recoversCutoff(variant) && result === "stopped" && reason === "length") {
+    if (!first && (variant !== "progress" || !toolReturned || evidence.continuations >= 3)) return;
+    return {
+      maxSteps: remaining,
+      reminder: first
+        ? "Your last response hit the output limit. Check what was actually saved. Continue the original task with short tool calls. Split long writes into small chunks, run the checks, then finish briefly."
+        : "Output limit reached again. Use one short command now to isolate the failure or save a small fix. Check the result before continuing.",
+    };
+  }
+  if (!first || result !== "complete" || !evidence.worked) return;
+  if (variant === "review") {
+    return {
+      maxSteps: Math.min(remaining, 6),
+      reminder: "Review the actual solution against the original request. Find a small counterexample that the existing checks missed, focusing on edge cases and exact constraints. Test it. Only change code for a demonstrated problem, then rerun the check. Stop after one review and summarize briefly.",
+    };
+  }
+  if (hasVerify && evidence.status !== "passed") {
+    return {
+      maxSteps: remaining,
+      reminder: "Harness reminder: no passing verify result covers the final changes. " +
+        "Check the original requirements with a targeted test, repair any failure, or explain why verification is unavailable.",
+    };
+  }
+}
+
+/** Keep one public turn, one approval policy and one shared step budget. */
 export async function* sendTurn(
   session: Session,
   prompt: string,
@@ -57,73 +90,58 @@ export async function* sendTurn(
   signal?: AbortSignal,
   variant: Profile = profile(),
 ): AsyncGenerator<SessionEvent> {
-  let steps = 0;
-  let done: Extract<SessionEvent, { type: "done" }> | undefined;
-  let turn: Extract<SessionEvent, { type: "turn.done" }> | undefined;
-  let finishReason: string | undefined;
-  let failed = false;
-  for await (const event of session.send(prompt, { signal })) {
-    evidence.observe(event);
-    if (event.type === "step.start") steps++;
-    if (event.type === "step.done") finishReason = event.finishReason;
-    if (event.type === "error") failed = true;
-    if (event.type === "done") done = event;
-    else if (event.type === "turn.done") turn = event;
-    else yield event;
-  }
-
   const { agent } = session;
-  const remaining = agent.maxSteps - steps;
-  if (!done || !turn || remaining < 2 || failed || signal?.aborted || evidence.declined) {
-    if (done) yield done;
-    if (turn) yield turn;
-    return;
-  }
-  const { result } = done;
-
-  // A generic stop can also mean interruption. Only a confirmed output
-  // cutoff warrants recovery. Ask for fresh tool calls, never replay a fragment.
-  let reminder: string;
-  let maxSteps = remaining;
-  if (recoversCutoff(variant) && result === "stopped" && finishReason === "length") {
-    reminder = "Your last response hit the output limit. Check what was actually saved. Continue the original task with short tool calls. Split long writes into small chunks, run the checks, then finish briefly.";
-  } else if (result === "complete" && evidence.worked && variant === "review") {
-    maxSteps = Math.min(remaining, 6);
-    reminder = "Review the actual solution against the original request. Find a small counterexample that the existing checks missed, focusing on edge cases and exact constraints. Test it. Only change code for a demonstrated problem, then rerun the check. Stop after one review and summarize briefly.";
-  } else if (result === "complete" && evidence.worked && agent.tools?.verify && evidence.status !== "passed") {
-    reminder = "Harness reminder: no passing verify result covers the final changes. " +
-      "Check the original requirements with a targeted test, repair any failure, or explain why verification is unavailable.";
-  } else {
-    yield done;
-    yield turn;
-    return;
-  }
-
-  evidence.reminded = true;
-  const followUp = new Session({
-    agent: new Agent({
-      name: agent.name,
-      model: agent.model,
-      tools: agent.tools,
-      approve: agent.approve,
-      maxSteps,
-      instructions: false,
-      systemPrompt: agent.systemPrompt,
-    }),
-  });
-  followUp.messages = session.messages;
-  for await (const event of followUp.send(reminder, { signal })) {
-    evidence.observe(event);
-    if (event.type === "turn.start") continue;
-    if (event.type === "done") {
-      session.messages = followUp.messages;
-      yield { ...event, totalUsage: combinedUsage(done.totalUsage, event.totalUsage) };
-    } else if (event.type === "turn.done") {
-      yield { ...turn, usage: combinedUsage(turn.usage, event.usage) };
-    } else if (event.type === "step.start" || event.type === "step.done") {
-      yield { ...event, stepNumber: steps + event.stepNumber };
-    } else {
-      yield event;
+  let current = session;
+  let steps = 0;
+  let total: TokenUsage | undefined;
+  let turn: Extract<SessionEvent, { type: "turn.done" }> | undefined;
+  while (true) {
+    let done: Extract<SessionEvent, { type: "done" }> | undefined;
+    let finishReason: string | undefined;
+    let failed = false;
+    let toolReturned = false;
+    let turnFinished = false;
+    const offset = steps;
+    for await (const event of current.send(prompt, { signal })) {
+      evidence.observe(event);
+      if (event.type === "turn.start" && current !== session) continue;
+      if (event.type === "tool.done") toolReturned = true;
+      if (event.type === "error") failed = true;
+      if (event.type === "step.start" || event.type === "step.done") {
+        if (event.type === "step.start") steps++;
+        else finishReason = event.finishReason;
+        yield { ...event, stepNumber: offset + event.stepNumber };
+      } else if (event.type === "done") {
+        total = total ? combinedUsage(total, event.totalUsage) : event.totalUsage;
+        done = { ...event, totalUsage: total };
+      } else if (event.type === "turn.done") {
+        turnFinished = true;
+        turn = turn ? { ...turn, usage: combinedUsage(turn.usage, event.usage) } : event;
+      } else yield event;
     }
+    if (current !== session) session.messages = current.messages;
+    const remaining = agent.maxSteps - steps;
+    const next = done && turnFinished && remaining >= 2 && !failed && !signal?.aborted && !evidence.declined
+      ? continuation(variant, evidence, done.result, finishReason, toolReturned, remaining, !!agent.tools?.verify)
+      : undefined;
+    if (!next) {
+      if (done) yield done;
+      if (turn) yield turn;
+      return;
+    }
+    evidence.continuations++;
+    prompt = next.reminder;
+    current = new Session({
+      agent: new Agent({
+        name: agent.name,
+        model: agent.model,
+        tools: agent.tools,
+        approve: agent.approve,
+        maxSteps: next.maxSteps,
+        instructions: false,
+        systemPrompt: agent.systemPrompt,
+      }),
+    });
+    current.messages = session.messages;
   }
 }
