@@ -24,6 +24,9 @@ const name = process.env.HARNESS_MODEL || defaultModel(provider);
 const calls: Call[] = [];
 const actions: { atMs: number; elapsedMs: number; exitCode: number }[] = [];
 const model = createModel(provider, name, {
+  gateway: process.env.HARNESS_ARENA_URL && process.env.HARNESS_ARENA_TOKEN
+    ? { baseURL: process.env.HARNESS_ARENA_URL, apiKey: process.env.HARNESS_ARENA_TOKEN }
+    : undefined,
   route: process.env.HARNESS_ROUTE || undefined,
   metadataExtractor: measure(calls),
 });

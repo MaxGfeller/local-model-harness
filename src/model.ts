@@ -26,6 +26,7 @@ export function outputLimit(value = process.env.HARNESS_MAX_OUTPUT_TOKENS ?? "40
 }
 
 interface ModelOptions {
+  gateway?: { baseURL: string; apiKey: string };
   maxOutputTokens?: number;
   metadataExtractor?: OpenAICompatibleProviderSettings["metadataExtractor"];
   route?: string;
@@ -54,7 +55,7 @@ export function createModel(provider: Provider, name: string, options: ModelOpti
   const limit = provider === "openrouter" ? (options.maxOutputTokens ?? outputLimit()) : undefined;
   const client = createOpenAICompatible({
     name: provider,
-    ...connection(provider),
+    ...(options.gateway ?? connection(provider)),
     includeUsage: true,
     metadataExtractor: options.metadataExtractor,
     transformRequestBody: (body) => ({
