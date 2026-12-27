@@ -5,6 +5,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { paired } from "./compare.js";
 import { profile } from "../../src/profile.js";
 import { agents, launch, type Arm } from "./launch.js";
 import { memoryGiB, taskName, tasks, type Task } from "./tasks.js";
@@ -17,6 +18,7 @@ const { values } = parseArgs({
     arm: { type: "string", multiple: true },
     run: { type: "string", default: "v1" },
     jobs: { type: "string", default: "4" },
+    against: { type: "string" },
     report: { type: "boolean" },
     retry: { type: "boolean" },
     list: { type: "boolean" },
@@ -59,12 +61,12 @@ async function installImage(task: Task) {
   };
 }
 
-function latest(arm: Arm, task: Task) {
+function latest(arm: Arm, task: Task, dir = root) {
   const prefix = arm + "-" + task + "-";
-  const attempts = readdirSync(root).filter(f => f.startsWith(prefix))
+  const attempts = readdirSync(dir).filter(f => f.startsWith(prefix))
     .map(f => Number(f.slice(prefix.length).split(".")[0])).filter(Number.isSafeInteger);
   const index = Math.max(0, ...attempts);
-  return { index, row: index ? outcome(root, prefix + index, arm, task) : undefined };
+  return { index, row: index ? outcome(dir, prefix + index, arm, task) : undefined };
 }
 
 function report() {
@@ -120,6 +122,19 @@ async function runTask(task: Task, count: number) {
 async function main() {
   if (values.list) return console.log(selected.join("\n"));
   mkdirSync(root, { recursive: true });
+  if (values.against !== undefined) {
+    if (!/^[A-Za-z0-9_-]+$/.test(values.against) || values.against === values.run)
+      throw new Error("Choose a different control run.");
+    if (values.arm && (arms.length !== 1 || arms[0] !== "local"))
+      throw new Error("--against compares two local harness runs.");
+    function localRows(run: string) {
+      return selected.flatMap(task => latest("local", task, join("bench-results/arena", run)).row ?? []);
+    }
+    const { metrics, ...changes } = paired(localRows(values.against), localRows(values.run));
+    console.table(metrics);
+    console.log(changes);
+    return;
+  }
   if (values.report) return report();
   if (arms.includes("local")) {
     if (!existsSync(localProfile)) writeFileSync(localProfile, variant, { flag: "wx" });

@@ -74,11 +74,31 @@ pnpm benchmark:report bench-results/harbor/CONTROL bench-results/harbor/A bench-
 
 See the [hypotheses, trial data and decisions](bench/experiments/README.md). The [benchmark guide](bench/README.md) describes the prompts, scoring, public datasets and comparison workflow. The original 30 file-only tasks are available with `pnpm benchmark --suite full`.
 
+## Compare harnesses on Terminal-Bench 2.0
+
+The [arena experiment log](bench/experiments/arena.md) describes the 78-task selection, fixed provider and model, and evaluation protocol. Requires Docker with Linux amd64 support, uv, OpenRouter credit and a reachable host.docker.internal for installed agents. Local here means this repository's agent using hosted inference. Harbor runs commands in fresh containers. Tool results go to OpenRouter. Keep the ignored trial logs private.
+
+```sh
+# List tasks without starting a trial
+pnpm benchmark:arena --list
+# Compare two profiles on one task, then read the matched results offline
+pnpm benchmark:arena --arm local --run control --task fix-git
+pnpm benchmark:arena --arm local --run candidate --profile literal --task fix-git
+pnpm benchmark:arena --run candidate --against control
+# Cache the three installed agents before a five-harness run
+bash bench/arena/prepare.sh
+pnpm benchmark:arena --run comparison --task fix-git --jobs 2
+pnpm benchmark:arena --run comparison --report
+```
+
+Omit `--task` to run the whole selection. Without `--arm` this requests 390 paid trials. Reuse the run name to resume missing attempts at the same revision. Use a fresh name after changing code or profiles. Use `--retry` only after checking that ungraded trials have stopped. Scored failures stay in the comparison.
+
 ## Develop
 
 ```sh
 pnpm typecheck
 pnpm test
+python3 -B -m unittest discover -s test -p '*_test.py'
 pnpm build
 node dist/src/cli.js --help
 ```

@@ -1,3 +1,4 @@
+import { paired } from "../bench/arena/compare.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -41,4 +42,24 @@ test("isolated traces omit reasoning and bound and redact tool output", (t) => {
   assert.ok(text.length < 13000);
   assert.match(text, /important error/);
   assert.doesNotMatch(text, /private-token|internal reasoning/);
+});
+
+test("paired comparison counts regressions and reports metric-specific coverage", () => {
+  const row: Outcome = {
+    arm: "local", task: "fix-git", checksum: "a", job: "a", trial: "b",
+    reason: "pass", score: 1, error: "", calls: 3, lengthStops: 0, requestErrors: 0,
+    output: 30, cached: 10, uncached: 20, input: 30, reasoning: 10, usd: 0.1, elapsedMs: 1500,
+  };
+  const other = { ...row, task: "regex-log" as const };
+  const report = paired(
+    [row, { ...other, score: 0 }, { ...row, task: "query-optimize" }],
+    [{ ...row, score: 0, usd: null }, { ...other, usd: 0.2 }],
+  );
+  assert.deepEqual(report.wins, ["regex-log"]);
+  assert.deepEqual(report.losses, ["fix-git"]);
+  assert.deepEqual(report.missing, ["query-optimize"]);
+  assert.deepEqual(report.metrics.at(-1), { key: "usd", matched: 1, control: 0.1, candidate: 0.2 });
+  assert.throws(() => paired([row], [{ ...row, checksum: "new" }]));
+  assert.throws(() => paired([row, row], []));
+  assert.equal(paired([], []).metrics[0]?.control, null);
 });
