@@ -2,7 +2,7 @@ import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
 import { containerSource, projectContext, withContext } from "../src/context.js";
 import { Evidence, sendTurn } from "../src/verification.js";
-import { preloads, profile } from "../src/profile.js";
+import { settings, profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import type { RunCommand } from "../src/bash.js";
 import { createModel, defaultModel, outputLimit, parseProvider } from "../src/model.js";
@@ -52,11 +52,12 @@ const run: RunCommand = (command, timeoutMs) => {
   return result;
 };
 
-const context = preloads(profile())
+const variant = profile();
+const context = settings[variant].preload
   ? await projectContext(containerSource(run), instruction)
   : "";
 const retrievalCommands = actions.length;
-const session = createTerminalSession(model, run);
+const session = createTerminalSession(model, run, stepLimit(), variant);
 const evidence = new Evidence();
 let result = "incomplete";
 let error: string | undefined;
@@ -66,7 +67,7 @@ let toolErrors = 0;
 // Avoid the SDK logging request bodies to the subprocess pipe.
 console.error = () => {};
 try {
-  for await (const event of sendTurn(session, withContext(instruction, context), evidence, undefined, profile())) {
+  for await (const event of sendTurn(session, withContext(instruction, context), evidence, undefined, variant)) {
     // Measure what the model receives after output limiting. Keep no shell text.
     if (event.type === "tool.done" || event.type === "tool.error") {
       const value = event.type === "tool.done" ? event.output : event.error;
@@ -87,7 +88,7 @@ send({
   actions,
   stats: {
     ...totals(calls),
-    profile: profile(),
+    profile: variant,
     maxOutputTokens: provider === "openrouter" ? outputLimit() : null,
     lengthStops: calls.filter((call) => call.finishReason === "length").length,
     checks: evidence.checks,

@@ -3,7 +3,7 @@ import type { LanguageModel, ToolSet } from "ai";
 import { bashTool, hostBash, type RunCommand } from "./bash.js";
 import { createContainerTools } from "./container-tools.js";
 import { checkInstructions, verificationTool } from "./verification.js";
-import { profile, type Profile } from "./profile.js";
+import { profile, settings, type Profile } from "./profile.js";
 import { toolOutput } from "./tool-output.js";
 import { createWorkspaceTools, searchTool } from "./workspace.js";
 
@@ -47,16 +47,15 @@ export function createSession(
   variant = profile(),
 ) {
   const run = hostBash(directory);
-  const extras = variant === "contract" || variant === "contract-tools" ? contractInstructions :
-    variant === "verify" ? checkInstructions :
-    variant === "focused" || variant === "direct" ? focusedInstructions : "";
+  const { tools, prompt } = settings[variant];
+  const extras = prompts[prompt];
   return session(
     model,
     {
-      ...(variant !== "direct" && variant !== "contract" && variant !== "review" && createWorkspaceTools(directory)),
-      ...(hasProjectTools(variant) && { search: searchTool(directory) }),
+      ...(tools !== "bash" && createWorkspaceTools(directory)),
+      ...(tools === "project" && { search: searchTool(directory) }),
       bash: bashTool(run),
-      ...(variant === "verify" && { verify: verificationTool(run) }),
+      ...(prompt === "verify" && { verify: verificationTool(run) }),
     },
     (call) => ["readFile", "listFiles", "search"].includes(call.toolName) || confirm(call),
     maxSteps,
@@ -84,7 +83,7 @@ export function createFixtureSession(
 
 // Keep the instructions identical between focused and direct. Only the
 // number of available tools changes between these two profiles.
-export const focusedInstructions = `Source shown in the request is already inspected. Read only missing or changed details.
+const focusedInstructions = `Source shown in the request is already inspected. Read only missing or changed details.
 Act directly without narrating steps. Batch related operations. Keep the implementation small.
 Test the requested behavior including edge cases, fix failures, then report the outcome in one sentence.`;
 
@@ -95,22 +94,23 @@ const contractInstructions = [
   "Check the final artifacts against every explicit constraint. Report changes and test outcome in one sentence.",
 ].join(" ");
 
-function hasProjectTools(variant: Profile) {
-  return variant !== "baseline" && variant !== "recover" && variant !== "direct" && variant !== "contract" && variant !== "review";
-}
+const prompts = {
+  standard: "",
+  focused: focusedInstructions,
+  contract: contractInstructions,
+  verify: checkInstructions,
+};
 
 function terminalInstructions(variant: Profile) {
-  if (variant === "contract" || variant === "contract-tools") {
-    return "Complete the task in the isolated terminal environment.\n" + contractInstructions;
+  const { prompt, tools } = settings[variant];
+  if (prompt === "contract" || prompt === "focused") {
+    return "Complete the task in the isolated terminal environment.\n" + prompts[prompt];
   }
-  if (variant === "baseline" || variant === "recover" || variant === "review") {
+  if (tools !== "project") {
     return "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
   }
-  if (variant === "focused" || variant === "direct") {
-    return "Complete the task in the isolated terminal environment.\n" + focusedInstructions;
-  }
   return "You are in an isolated terminal environment. Use file tools to inspect and change code, Bash to build and test. Complete the task in the environment and verify the result." +
-    (variant === "verify" ? "\n" + checkInstructions : "");
+    (prompt === "verify" ? "\n" + checkInstructions : "");
 }
 
 /** Harbor executes every action remotely. Never register host file tools here. */
@@ -120,12 +120,13 @@ export function createTerminalSession(
   maxSteps = stepLimit(),
   variant = profile(),
 ) {
+  const { tools, prompt } = settings[variant];
   return session(
     model,
     {
-      ...(hasProjectTools(variant) && createContainerTools(execute)),
+      ...(tools === "project" && createContainerTools(execute)),
       bash: bashTool(execute),
-      ...(variant === "verify" && { verify: verificationTool(execute) }),
+      ...(prompt === "verify" && { verify: verificationTool(execute) }),
     },
     () => true,
     maxSteps,

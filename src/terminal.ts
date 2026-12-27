@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { AISDKError } from "ai";
 import type { ToolCallInfo } from "@openharness/core";
-import { preloads, type Profile } from "./profile.js";
+import { settings, type Profile } from "./profile.js";
 import { projectContext, withContext } from "./context.js";
 import { workspaceSource } from "./workspace.js";
 import { Evidence, sendTurn } from "./verification.js";
@@ -105,7 +105,7 @@ export function startTerminal(
     };
     try {
       const evidence = new Evidence();
-      const context = preloads(variant)
+      const context = settings[variant].preload
         ? await projectContext(workspaceSource(directory), prompt, controller.signal)
         : "";
       if (context) transcript.notice("Included project excerpts (" + context.length + " characters)");

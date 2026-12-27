@@ -1,9 +1,20 @@
-export const profiles = ["baseline", "tools", "context", "verify", "focused", "direct", "contract", "contract-tools", "review", "recover"] as const;
-export type Profile = (typeof profiles)[number];
+// "standard" preserves each environment's original tools. The interactive
+// session has approved writes and Bash, while Harbor has only container Bash.
+export const settings = {
+  baseline: { tools: "standard", prompt: "standard", preload: false },
+  tools: { tools: "project", prompt: "standard", preload: false },
+  context: { tools: "project", prompt: "standard", preload: true },
+  verify: { tools: "project", prompt: "verify", preload: false },
+  focused: { tools: "project", prompt: "focused", preload: true },
+  direct: { tools: "bash", prompt: "focused", preload: true },
+  contract: { tools: "bash", prompt: "contract", preload: false },
+  "contract-tools": { tools: "project", prompt: "contract", preload: false },
+  review: { tools: "bash", prompt: "standard", preload: false },
+  recover: { tools: "standard", prompt: "standard", preload: false },
+} as const;
 
-export function preloads(variant: Profile) {
-  return variant === "context" || variant === "focused" || variant === "direct";
-}
+export type Profile = keyof typeof settings;
+export const profiles = Object.keys(settings) as Profile[];
 
 export function profile(value = process.env.HARNESS_PROFILE ?? "baseline"): Profile {
   const selected = profiles.find((name) => name === value);
