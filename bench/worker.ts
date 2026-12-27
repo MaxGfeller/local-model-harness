@@ -5,7 +5,7 @@ import { Evidence, sendTurn } from "../src/verification.js";
 import { preloads, profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import type { RunCommand } from "../src/bash.js";
-import { createModel, defaultModel, parseProvider } from "../src/model.js";
+import { createModel, defaultModel, outputLimit, parseProvider } from "../src/model.js";
 import { measure, totals, type Call } from "./metrics.js";
 
 // Only JSON lines go to Harbor. Model output never becomes a protocol message.
@@ -88,6 +88,8 @@ send({
   stats: {
     ...totals(calls),
     profile: profile(),
+    maxOutputTokens: provider === "openrouter" ? outputLimit() : null,
+    lengthStops: calls.filter((call) => call.finishReason === "length").length,
     checks: evidence.checks,
     checkStatus: evidence.status,
     reminded: evidence.reminded,

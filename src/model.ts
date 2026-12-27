@@ -18,6 +18,13 @@ export function defaultModel(provider: Provider) {
     : process.env.OLLAMA_MODEL || "muse-glimmer-1.5:latest";
 }
 
+// Reasoning and tool arguments share the hosted provider's response budget.
+export function outputLimit(value = process.env.HARNESS_MAX_OUTPUT_TOKENS ?? "4096") {
+  const n = Number(value);
+  if (!Number.isSafeInteger(n) || n < 1) throw new Error("Expected a positive output token limit.");
+  return n;
+}
+
 interface ModelOptions {
   metadataExtractor?: OpenAICompatibleProviderSettings["metadataExtractor"];
   route?: string;
@@ -43,6 +50,7 @@ function connection(provider: Provider) {
 
 /** Both entry points share the same model settings and streaming protocol. */
 export function createModel(provider: Provider, name: string, options: ModelOptions = {}) {
+  const limit = provider === "openrouter" ? outputLimit() : undefined;
   const client = createOpenAICompatible({
     name: provider,
     ...connection(provider),
@@ -50,7 +58,7 @@ export function createModel(provider: Provider, name: string, options: ModelOpti
     metadataExtractor: options.metadataExtractor,
     transformRequestBody: (body) => ({
       ...body,
-      ...(provider === "openrouter" && { max_tokens: body.max_tokens ?? 4096 }),
+      ...(provider === "openrouter" && { max_tokens: body.max_tokens ?? limit }),
       // Keep Glimmer's reasoning effort comparable between local and hosted runs.
       ...(/^(meta\/)?muse-glimmer-/.test(name) && { reasoning_effort: "low" }),
       ...(provider === "openrouter" &&

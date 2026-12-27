@@ -45,6 +45,8 @@ test("stream traces distinguish cached input, output, reasoning and unknown coun
       cost: 0.01,
     },
   });
+  stream.processChunk({ choices: [{ finish_reason: "length" }] });
+  assert.equal(calls[0]?.finishReason, "length");
   stream.buildMetadata();
   assert.deepEqual(totals(calls), {
     input: 100,

@@ -4,7 +4,7 @@ import { exportProjects } from "./export-projects.js";
 import { profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
-import { defaultModel, parseProvider, openRouterKey } from "../src/model.js";
+import { defaultModel, parseProvider, openRouterKey, outputLimit } from "../src/model.js";
 
 export const datasets = new Map([
   ["projects", "projects"],
@@ -23,6 +23,7 @@ interface Options {
   route?: string;
   task?: string[];
   "max-steps"?: string;
+  "max-output-tokens"?: string;
   "tool-output"?: string;
   oracle?: boolean;
   compare?: string;
@@ -38,6 +39,8 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
   // Catch a missing key before Harbor downloads images or schedules hundreds
   // of trials. The worker reads the key separately for inference.
   if (provider === "openrouter" && !options.oracle) openRouterKey();
+  if (provider !== "openrouter" && options["max-output-tokens"])
+    throw new Error("--max-output-tokens applies to OpenRouter only.");
   const name = options.model || defaultModel(provider);
   const route =
     provider === "openrouter" ? (options.route ?? (options.model ? "" : "inworld")) : "";
@@ -92,6 +95,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
       HARNESS_MODEL: name,
       HARNESS_ROUTE: route,
       HARNESS_MAX_STEPS: String(maxSteps),
+      HARNESS_MAX_OUTPUT_TOKENS: String(outputLimit(options["max-output-tokens"])),
     },
   });
   await new Promise<void>((resolve, reject) => {

@@ -25,3 +25,7 @@ The baseline and tools profiles each passed 5/6. Container executions per attemp
 ### Testing the quality of checks
 
 A passing self-check in H3 still missed invalid input. H6 (`contract`) asks the model to derive assertions from requirements, validate before conversion and check the final artifacts. It uses the single Bash tool without prefetching. H7 (`contract-tools`) uses the same instructions with the full file and search tools. Compare H6 to baseline and H7 to H6 on the same screen. There are no task identifiers, examples from hidden tests or task-specific rules in the prompt.
+
+### A separate per-call limit
+
+H8 tests 8,192 versus 4,096 hosted output tokens per model call with the original Bash-only baseline and the same 500-step budget. Two incomplete editing attempts (control and H6) ended with exactly 4,096 generated tokens and no edit. Record finish reasons on new calls. Compare repeated runs, including the tasks that did not hit the original limit. Do not attribute earlier failures to truncation from the count alone.

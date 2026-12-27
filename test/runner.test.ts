@@ -118,3 +118,18 @@ test("the same scripted read sends a smaller page to the model in compact mode",
   assert.match(prompts[3]!, /offset=121/);
   assert.ok(compact.actions[0]!.resultBytes! < standard.actions[0]!.resultBytes! / 2);
 });
+
+test("hosted inference uses the selected per-call limit", async (t) => {
+  const { outputLimit } = await import("../src/model.js");
+  assert.throws(() => outputLimit("-1"));
+  const previous = process.env;
+  process.env = { ...previous, HARNESS_MAX_OUTPUT_TOKENS: "8192", OPENROUTER_API_KEY: "fake" };
+  t.after(() => { process.env = previous; });
+  let limit = 0;
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    limit = JSON.parse(String(init.body)).max_tokens;
+    return reply({ content: "Done" }, "stop");
+  });
+  await runTask(fixture, { ...config, provider: "openrouter" });
+  assert.equal(limit, 8192);
+});

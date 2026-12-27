@@ -8,6 +8,7 @@ interface Trial {
   agent_result: {
     metadata: {
       maxSteps: number;
+      maxOutputTokens?: number | null;
       elapsedMs: number;
       commands: number;
       toolOutput?: string;
@@ -81,6 +82,9 @@ export function compareJobs(before: Trial[], after: Trial[]) {
   }
   function summarize(trials: Trial[]) {
     // Jobs from before the experiment always used the standard policy.
+    const limits = new Set(trials.map((t) => t.agent_result.metadata.maxOutputTokens ??
+      (t.agent_info.model_info.provider === "openrouter" ? 4096 : null)));
+    if (limits.size !== 1) throw new Error("Mixed output token limits in a single job.");
     const profiles = new Set(trials.map((t) => t.agent_result.metadata.profile ?? "baseline"));
     if (profiles.size !== 1) throw new Error("Mixed profiles in a single job.");
     const modes = new Set(trials.map((t) => t.agent_result.metadata.toolOutput ?? "standard"));
@@ -88,6 +92,7 @@ export function compareJobs(before: Trial[], after: Trial[]) {
     return {
       profile: [...profiles][0],
       policy: [...modes][0],
+      maxOutputTokens: [...limits][0],
       trials: trials.length,
       reward: average(trials, (t) => t.verifier_result.rewards.reward),
       commands: average(trials, (t) => t.agent_result.metadata.commands),

@@ -2,6 +2,7 @@ import type { OpenAICompatibleProviderSettings } from "@ai-sdk/openai-compatible
 
 export interface Call {
   provider?: string;
+  finishReason?: string;
   firstTokenMs?: number;
   elapsedMs?: number;
   input?: number;
@@ -13,7 +14,7 @@ export interface Call {
 
 interface Chunk {
   provider?: string;
-  choices?: { delta?: Record<string, unknown> }[];
+  choices?: { delta?: Record<string, unknown>; finish_reason?: string }[];
   usage?: {
     prompt_tokens?: number;
     completion_tokens?: number;
@@ -40,6 +41,7 @@ export function measure(
         processChunk(chunk) {
           const { provider, choices, usage } = chunk as Chunk;
           call.provider ??= provider;
+          if (choices?.[0]?.finish_reason) call.finishReason = choices[0].finish_reason;
           const delta = choices?.[0]?.delta;
           if (delta?.content || delta?.reasoning || delta?.reasoning_content || delta?.tool_calls) {
             call.firstTokenMs ??= Math.round(performance.now() - start);

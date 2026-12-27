@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { realpathSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { defaultModel, parseProvider } from "./model.js";
+import { defaultModel, outputLimit, parseProvider } from "./model.js";
 import { profile, profiles } from "./profile.js";
 import { toolOutput } from "./tool-output.js";
 import { stepLimit } from "./agent.js";
 import { startTerminal } from "./terminal.js";
 
-const usage = `Usage: pnpm start [directory] [--provider ollama|openrouter] [--model <name>] [--max-steps <n>] [--tool-output standard|compact] [--profile ${profiles.join("|")}]
+const usage = `Usage: pnpm start [directory] [--provider ollama|openrouter] [--model <name>] [--max-steps <n>] [--max-output-tokens <n>] [--tool-output standard|compact] [--profile ${profiles.join("|")}]
 
 Defaults to the current directory and Ollama (${defaultModel("ollama")}).
 Set OLLAMA_MODEL or OLLAMA_HOST to override the defaults.`;
@@ -17,6 +17,7 @@ function main() {
     allowPositionals: true,
     options: {
       provider: { type: "string", default: "ollama" },
+      "max-output-tokens": { type: "string" },
       "max-steps": { type: "string" },
       profile: { type: "string" },
       "tool-output": { type: "string" },
@@ -32,6 +33,10 @@ function main() {
     throw new Error("Run the harness in an interactive terminal.");
   }
   const provider = parseProvider(values.provider);
+  if (values["max-output-tokens"] !== undefined) {
+    if (provider !== "openrouter") throw new Error("--max-output-tokens applies to OpenRouter only.");
+    process.env.HARNESS_MAX_OUTPUT_TOKENS = String(outputLimit(values["max-output-tokens"]));
+  }
   process.env.HARNESS_TOOL_OUTPUT = toolOutput(values["tool-output"]);
   startTerminal(
     directory,

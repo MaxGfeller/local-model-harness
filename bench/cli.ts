@@ -30,6 +30,7 @@ async function main() {
       suite: { type: "string" },
       task: { type: "string", multiple: true },
       repeat: { type: "string", default: "1" },
+      "max-output-tokens": { type: "string" },
       "max-steps": { type: "string" },
       profile: { type: "string" },
       "tool-output": { type: "string" },
@@ -56,6 +57,7 @@ async function main() {
   --model NAME              Override Muse Glimmer 1.5
   --profile ${profiles.join("|")}    Select a Harbor agent variant
   --tool-output standard|compact   Set tool result size policy
+  --max-output-tokens N      OpenRouter Harbor response limit (default 4096)
   --max-steps N             Per turn, default 500
   --timeout SECONDS         File-only task timeout, default 600
   --repeat N                Repeat the selected suite
@@ -75,6 +77,7 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
     }
     return runHarbor(dataset, values, positive(values.repeat));
   }
+  if (values["max-output-tokens"]) throw new Error("--max-output-tokens requires a Harbor suite.");
   if (values.profile) throw new Error("--profile requires a Harbor suite.");
   if (values.oracle) throw new Error("--oracle requires a Harbor suite.");
   const full = projects.flatMap(tasksFor);
