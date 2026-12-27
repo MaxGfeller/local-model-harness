@@ -1,5 +1,67 @@
 # Muse Glimmer 1.5 on Terminal-Bench 2.0
 
+## Five harnesses on the same model
+
+We completed 390 trials, one per harness on each eligible task, plus 116 local follow-ups. **The original harness solved 40/69 on the common set.** Terminus 2 solved three more. Our agent spent the least time in the agent phase, partly because some command failures ended its turn prematurely. Pi used the fewest tokens and cost the least. With one attempt per cell, the small differences in solve counts give weak evidence for a ranking.
+
+All five harnesses received a score on 69 tasks. For usage totals we restrict all five to the same 59 tasks with complete counters. The win and loss columns describe each comparator against ours on the 69, excluding ties. Agent seconds are cumulative, including time waiting for commands. They exclude setup and grading.
+
+| Harness | Solved | Rate | Wins | Losses | Output | Uncached input | Agent seconds | USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Terminus 2 | 43 | 62.3% | 7 | 4 | 660,094 | 1,029,903 | 21,569 | 2.579 |
+| mini-swe-agent 3.1.0 | 42 | 60.9% | 8 | 6 | 401,991 | 720,606 | 19,382 | 1.633 |
+| OpenCode 1.19.6 | 41 | 59.4% | 6 | 5 | 418,549 | 739,898 | 23,151 | 1.941 |
+| Ours, recover at 203eba4 | 40 | 58.0% | — | — | 322,193 | 612,353 | 10,597 | 1.350 |
+| Pi 1.12.0 | 38 | 55.1% | 7 | 9 | 230,270 | 544,323 | 17,305 | 0.731 |
+
+All five solved 26 tasks and all five missed 16. Ours alone solved the chess move task. Terminus alone solved reverse path tracing. OpenCode alone solved the compressor and MTEB leaderboard. Four agents solved the OCaml fix where our original adapter stopped on a build timeout. Head-to-head changes are more informative than the difference of one between our total and OpenCode's.
+
+### Missing scores and verifier sensitivity
+
+| Harness | Pass | Zero | Ungraded |
+| --- | ---: | ---: | ---: |
+| Terminus 2 | 46 | 28 | 4 |
+| mini-swe-agent | 43 | 29 | 6 |
+| OpenCode | 43 | 29 | 6 |
+| Ours | 40 | 32 | 6 |
+| Pi | 40 | 33 | 5 |
+
+Nine tasks had at least one missing score. They were compile-compcert, filter-js-from-html, mailman, mteb-retrieve, pytorch-model-cli, pytorch-model-recovery, query-optimize, torch-pipeline-parallelism and torch-tensor-parallelism. We retain a valid reward after a process error, including three passes. Agent deadlines and execution errors after inference count as zeros in the absence of a reward. Infrastructure errors without a usable grade remain blank. In particular, a recorded OpenCode authentication error on compile-compcert followed 25 calls.
+
+As a sensitivity check, remove a further six tasks where any zero lacked test counts. These are adaptive-rejection-sampler, extract-moves-from-video, overfull-hbox, qemu-alpine-ssh, rstan-to-pystan and train-fasttext. On the remaining 63, Terminus and mini scored 42, OpenCode 40, ours 39 and Pi 38. A missing test report can reflect installation failure, contention with a command the agent left running, or a timeout. The filter cannot isolate external outages.
+
+### Reading the [trial data](arena-trials.csv)
+
+Use `v1` for the five-way comparison. Use the task and checksum for matching. A blank score or counter means unavailable. The `passed` and `tests` columns count individual checks from the verifier report. Only `score` measures task success. The `elapsedMs` column covers the agent phase, `peakInput` is the maximum request input and `expandedCalls` counts requests allowed 8,192 tokens. The CSV contains no prompts, solutions or private tool output.
+
+- H12 used v2 and the vim1/vim2 repeat. H13 used v3. H14–H16 used v4–v6.
+- H17 used v7 on the reserved set and sanity for development. H18 used v8, repeatA/B and expandA/B. H21 shares expandB and one task with H18.
+- H19 and H20 used v9 and v10 against their respective control runs. H22 used v12 against expandA. The follow-up samples overlap, so adding up wins would double count evidence.
+
+The 8,400 primary requests reported $16.2575 and the 1,985 follow-up requests $4.8221. **$21.08 is a lower bound** across these trials. Sum `knownUsd` for reported charges including partially metered trials. There are 24 requests without price data. The `usd` field requires complete trial coverage. Installation pilots and earlier experiments are outside these totals.
+
+Harbor 0.31.0 ran Linux amd64 containers on an Apple Silicon host with concurrent trials and shared network bandwidth. Installed agents used cached packages. OpenCode snapshots were disabled. Only setup failures without a model request or score were retried. Two duplicate queued launches were stopped before any requests, preserving the original trials. The comparison uses the frozen original harness throughout. The full five-way table measures neither the later profiles nor local Ollama inference.
+
+## What happened in our 78 runs
+
+The original harness at `203eba4` passed **40 of 72 scored tasks** (55.6%). Six have no grade. Counting only confirmed passes across all 78 attempts gives 51.3%. Neither percentage estimates the official 89-task score. Run order matters here. The first 23 graded tasks gave 19 passes, the remaining 49 gave 21.
+
+| Outcome | Tasks | Evidence |
+| --- | ---: | --- |
+| Passed | 40 | Median 8 requests and 51 seconds. All 40 had reported tests. None reached a generation cutoff. |
+| Command timeout followed by zero | 10 | Harbor raised a runtime error after 60 or 300 seconds. The model never saw the partial result. |
+| Agent deadline followed by zero | 4 | Doom for MIPS, Alpine SSH, QEMU startup and Stan migration exhausted the task timer. |
+| Other zeros | 18 | Five reached a generation cutoff. Others missed requirements, misread inputs, or lacked working verification. |
+| Missing reward | 6 | Mailman, PyTorch CLI and SQL had command timeouts. PyTorch recovery and the two Torch parallelism verifiers timed out. |
+
+The 32 zeros took 11,662 agent seconds, compared with 3,345 for successes. Both groups had a median of eight calls. Long commands and a few very long investigations distort the mean. A lower global step budget would not address most failures. Four of the zeros had no reported tests. Missing curl or uvx affected the R sampler, video moves and Alpine SSH. The retrieval verifier timed out downloading a dependency. Its agent had written and reread the requested file, which does not establish its correctness.
+
+**Why keep the timeout fix?** Across all 116 follow-up attempts we logged 26 timeout warnings in 17 trials. Glimmer took another action in 16 of those trials and eventually passed five. For example, after a 300-second install interruption on pMARS, it checked the package state, repaired the unfinished configuration and built a working binary. The original pMARS run passed without that interruption. The number of solves attributable to the warning remains unknown.
+
+Across every scored task shared by the original and the timeout-only build (`v3`), the totals were 9/12 → 10/12. The larger sample includes controls collected for later experiments. The one new solve was OCR, where the new attempt installed dependencies in time and never used timeout recovery. Total generated tokens rose from 31,351 to 67,090, uncached input from 52,263 to 64,414, agent time from 1,520 to 2,023 seconds and reported cost from $0.0852 to $0.1526. This exploratory comparison gives no reliable estimate of the fix's effect across the suite.
+
+**Where the traces suggest a useful next test.** Our chess move task passed after reconstructing the board from pixels. A legal-move listing contained the decisive evidence even though a subsequent engine call failed. In the ReLU task an incomplete check also ended in an exception, but the final claim was wrong. Test whether preserving the last failing assertion and the exact check it interrupted helps Glimmer distinguish those situations. Count changes in verifier reward, unsupported success claims, and unnecessary extra turns on already-correct solutions. Use fresh pairs and keep the same response budget.
+
 ## Selection and controls
 
 Each arm uses its own tool loop on fresh Harbor task containers. The gateway pins Inworld on OpenRouter, low reasoning effort and 4,096 generated tokens per call for all arms. All have a ceiling of 500 requests per task, including any auxiliary calls. Agent timers exclude installation and grading. Measure solved tasks first, then output, uncached input, runtime and reported cost. Failures stay in the cost totals. Missing counters are unknown.
