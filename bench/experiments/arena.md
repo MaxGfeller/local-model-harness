@@ -23,3 +23,9 @@ Test `literal` against `recover` with identical tools and cutoff recovery. Add o
 Two independent trials ended inside Harbor's Docker adapter. The sampler's first command tried to install a runtime. The SQL task's second command timed the unoptimized query. At 60 and 120 seconds respectively Harbor raised a RuntimeError that bypassed our TimeoutError handler. Neither model received a tool result. Both scored zero.
 
 Keep the original prompt and model. Enforce the timeout within the remote shell, return partial output and an actionable status, and recognize Harbor's transport timeout specifically. Check for progress beyond the failed command and external verifier success separately. Use the previously frozen harness for controls. The overall trial deadline is unchanged.
+
+## H14 • Verify as a fresh client
+
+On configure-git-webserver the agent made two successful pushes locally as root. It then removed and recreated the bare repository, rewrote the hook, emptied the web directory and checked the server root. The verifier's client received a 404 for the pushed file. The logs establish the gap in coverage, but do not isolate a single cause for the failed deployment.
+
+Compare `consumer` to the same timeout-aware build on configure-git-webserver, nginx-request-logging, pypi-server and build-cython-ext. Ask for the actual client workflow after cleanup with the intended permissions. Keep this instruction opt-in. Inspect the final action and test results, as well as cost.

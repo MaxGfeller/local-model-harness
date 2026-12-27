@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { AISDKError } from "ai";
 import type { ToolCallInfo } from "@openharness/core";
-import { settings, type Profile } from "./profile.js";
+import { recoversCutoff, settings, type Profile } from "./profile.js";
 import { projectContext, withContext } from "./context.js";
 import { workspaceSource } from "./workspace.js";
 import { Evidence, sendTurn } from "./verification.js";
@@ -114,7 +114,7 @@ export function startTerminal(
       for await (const event of events) {
         if (evidence.reminded && !announcedFollowUp) {
           announcedFollowUp = true;
-          transcript.notice(variant === "recover" || variant === "literal" ? "Output limit reached. Resuming once…" : "Checking final changes…");
+          transcript.notice(recoversCutoff(variant) ? "Output limit reached. Resuming once…" : "Checking final changes…");
         }
         if (controller.signal.aborted || event.type === "reasoning.delta") continue;
         if (event.type === "step.start")

@@ -81,7 +81,7 @@ test("review is a single bounded second pass on an unchanged baseline prompt", a
 });
 
 test("only an explicit length stop triggers one recovery within the remaining budget", async () => {
-  for (const variant of ["baseline", "recover", "literal"] as const) {
+  for (const variant of ["baseline", "recover", "literal", "consumer"] as const) {
     for (const budget of [2, 3]) {
       const model = scripted(["length", "length", ""]);
       const session = createTerminalSession(model, async () => assert.fail("unexpected execution"), budget, variant);
@@ -143,8 +143,8 @@ test("the default changes no initial tools or instructions in either environment
   const model = scripted([]);
   const run = async () => ({ exitCode: 0, stdout: "", stderr: "" });
   for (const make of [
-    (variant: "recover" | "baseline" | "literal") => createTerminalSession(model, run, 500, variant),
-    (variant: "recover" | "baseline" | "literal") => createSession(".", model, () => false, 500, variant),
+    (variant: "recover" | "baseline" | "literal" | "consumer") => createTerminalSession(model, run, 500, variant),
+    (variant: "recover" | "baseline" | "literal" | "consumer") => createSession(".", model, () => false, 500, variant),
   ]) {
     const original = make("baseline").agent;
     const candidate: typeof original = make(defaultProfile).agent;
@@ -156,5 +156,8 @@ test("the default changes no initial tools or instructions in either environment
     assert.deepEqual(Object.keys(literal.tools!), Object.keys(original.tools!));
     assert.ok(literal.systemPrompt?.startsWith(original.systemPrompt!));
     assert.match(literal.systemPrompt!, /Check the saved artifact/);
+    const consumer = make("consumer").agent;
+    assert.deepEqual(Object.keys(consumer.tools!), Object.keys(original.tools!));
+    assert.match(consumer.systemPrompt!, /intended permissions/);
   }
 });

@@ -96,6 +96,10 @@ const contractInstructions = [
 
 const prompts = {
   standard: "",
+  consumer:
+    "For services or installed software, verify the final state from a fresh client's perspective. " +
+    "Exercise the requested workflow with the intended permissions and interface, including writes. " +
+    "Recheck after cleanup. Report any untested part briefly.",
   literal:
     "For tasks specifying a file format, interface or allowed commands, preserve the exact spelling, " +
     "punctuation, order and delimiters requested, even where equivalent forms work. " +
