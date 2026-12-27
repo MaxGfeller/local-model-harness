@@ -16,7 +16,7 @@ import { projectContext, withContext } from "./context.js";
 import { workspaceSource } from "./workspace.js";
 import { Evidence, sendTurn } from "./verification.js";
 import { createSession } from "./agent.js";
-import { createModel, type Provider } from "./model.js";
+import { createModel, extendedLimit, outputLimit, type Provider } from "./model.js";
 import { accent, editorTheme, muted } from "./theme.js";
 import { changePreview, Transcript } from "./transcript.js";
 
@@ -33,6 +33,9 @@ export function startTerminal(
   variant: Profile,
 ) {
   const model = createModel(provider, modelName);
+  const recoveryModel = variant === "elastic" && provider === "openrouter" && outputLimit() < extendedLimit
+    ? createModel(provider, modelName, { maxOutputTokens: extendedLimit })
+    : undefined;
   const ui = new TuiMainScreen(new ProcessTerminal());
   const transcript = new Transcript();
   const controls = new Container();
@@ -109,7 +112,7 @@ export function startTerminal(
         ? await projectContext(workspaceSource(directory), prompt, controller.signal)
         : "";
       if (context) transcript.notice("Included project excerpts (" + context.length + " characters)");
-      const events = sendTurn(session, withContext(prompt, context), evidence, controller.signal, variant);
+      const events = sendTurn(session, withContext(prompt, context), evidence, controller.signal, variant, { recoveryModel });
       let announcedFollowUp = false;
       for await (const event of events) {
         if (evidence.reminded && !announcedFollowUp) {

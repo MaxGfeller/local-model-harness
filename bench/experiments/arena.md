@@ -78,3 +78,9 @@ The first 24 local attempts include the five familiar prompts. At this checkpoin
 | H16 lean, first two pairs | 2/2 → 0/2 | Output fell from 7,615 to 2,271 because one trajectory stopped immediately. Reject a speed claim. |
 
 The [exact profiles](../../src/profile.ts) use agent-side controls only. Inspect a local run under `bench-results/arena/<run>/<job>.events`, `<job>.jsonl`, and `<job>/<trial>/verifier/`. Keep traces out of version control. The two primary files are an action timeline and per-request usage. Verifier output is available for analysis after the trial.
+
+## H18 • Expand the response budget only after truncation
+
+In write-compressor, steps 4, 7, 9 and 17 each consumed 4,093 reasoning tokens out of 4,096. Three continuations provided more actions but the fourth cutoff stopped the turn. The task is now development data for H18. H17 remains frozen.
+
+Compare `elastic` to `careful` on write-compressor, adaptive-rejection-sampler, extract-elf and polyglot-c-py. The last two are controls for variance when no cutoff occurs. Increase the hosted limit to 8,192 only for the rest of a turn following a length stop. No change to the 500-step or wall-clock budget. Keep this unequal-budget experiment out of the five-agent comparison. The proxy logs the actual limit per call.

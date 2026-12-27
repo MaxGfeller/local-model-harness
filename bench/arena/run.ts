@@ -35,6 +35,8 @@ if (!/^[A-Za-z0-9_-]+$/.test(values.run)) throw new Error("Invalid run name.");
 if (new Set(arms).size !== arms.length || new Set(selected).size !== selected.length)
   throw new Error("Duplicate arm or task.");
 const variant = profile(values.profile);
+if (variant === "elastic" && (arms.length !== 1 || arms[0] !== "local" || values.run === "v1"))
+  throw new Error("Elastic response budgets require --arm local and a separate --run.");
 const root = join("bench-results/arena", values.run);
 const localProfile = join(root, "local-profile.txt");
 

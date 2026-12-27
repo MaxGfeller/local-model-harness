@@ -209,3 +209,21 @@ test("an execution-only task can recover a premature stop once without changing 
     }
   }
 });
+
+test("elastic switches budgets only after a length stop and resets on the next turn", async () => {
+  const initial = scripted(["", "length", ""]);
+  const recoveryModel = scripted(["bash", ""]);
+  const session = createTerminalSession(initial, async () => ({
+    exitCode: 0, stdout: "", stderr: "",
+  }), 5, "elastic");
+  for (const prompt of ["Ask", "Change", "Follow up"]) {
+    const events = sendTurn(session, prompt, new Evidence(), undefined, "elastic", { recoveryModel });
+    for await (const event of events) {
+      if (event.type === "error") throw event.error;
+    }
+  }
+  assert.equal(initial.doStreamCalls.length, 3);
+  assert.equal(recoveryModel.doStreamCalls.length, 2);
+  assert.match(JSON.stringify(recoveryModel.doStreamCalls[0]?.prompt), /Change.*output limit/);
+  assert.match(JSON.stringify(initial.doStreamCalls[2]?.prompt), /Follow up/);
+});

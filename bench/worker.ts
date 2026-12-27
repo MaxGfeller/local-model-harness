@@ -6,7 +6,7 @@ import { Evidence, sendTurn } from "../src/verification.js";
 import { settings, profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import type { RunCommand } from "../src/bash.js";
-import { createModel, defaultModel, outputLimit, parseProvider } from "../src/model.js";
+import { createModel, defaultModel, extendedLimit, outputLimit, parseProvider } from "../src/model.js";
 import { measure, totals, type Call } from "./metrics.js";
 
 // Only JSON lines go to Harbor. Model output never becomes a protocol message.
@@ -24,13 +24,14 @@ const provider = parseProvider(process.env.HARNESS_PROVIDER ?? "openrouter");
 const name = process.env.HARNESS_MODEL || defaultModel(provider);
 const calls: Call[] = [];
 const actions: { atMs: number; elapsedMs: number; exitCode: number }[] = [];
-const model = createModel(provider, name, {
+const modelOptions = {
   gateway: process.env.HARNESS_ARENA_URL && process.env.HARNESS_ARENA_TOKEN
     ? { baseURL: process.env.HARNESS_ARENA_URL, apiKey: process.env.HARNESS_ARENA_TOKEN }
     : undefined,
   route: process.env.HARNESS_ROUTE || undefined,
   metadataExtractor: measure(calls),
-});
+};
+const model = createModel(provider, name, modelOptions);
 const { instruction } = await receive();
 const start = performance.now();
 
@@ -57,6 +58,9 @@ const run: RunCommand = (command, timeoutMs) => {
 };
 
 const variant = profile();
+const recoveryModel = variant === "elastic" && provider === "openrouter" && outputLimit() < extendedLimit
+  ? createModel(provider, name, { ...modelOptions, maxOutputTokens: extendedLimit })
+  : undefined;
 const context = settings[variant].preload
   ? await projectContext(containerSource(run), instruction)
   : "";
@@ -72,7 +76,8 @@ let toolErrors = 0;
 console.error = () => {};
 try {
   const events = sendTurn(session, withContext(instruction, context), evidence, undefined, variant, {
-    requireAction: variant === "careful",
+    requireAction: variant === "careful" || variant === "elastic",
+    recoveryModel,
   });
   for await (const event of events) {
     if (process.env.HARNESS_ARENA_TRACE) {
@@ -100,6 +105,7 @@ send({
     ...totals(calls),
     profile: variant,
     maxOutputTokens: provider === "openrouter" ? outputLimit() : null,
+    recoveryMaxOutputTokens: recoveryModel ? extendedLimit : undefined,
     lengthStops: calls.filter((call) => call.finishReason === "length").length,
     checks: evidence.checks,
     checkStatus: evidence.status,

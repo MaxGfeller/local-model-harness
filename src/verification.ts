@@ -58,7 +58,7 @@ function continuation(
 ) {
   const first = !evidence.reminded;
   if (recoversCutoff(variant) && result === "stopped" && reason === "length") {
-    if (!first && ((variant !== "progress" && variant !== "careful") || !toolReturned || evidence.continuations >= 3)) return;
+    if (!first && (!["progress", "careful", "elastic"].includes(variant) || !toolReturned || evidence.continuations >= 3)) return;
     return {
       maxSteps: remaining,
       reminder: first
@@ -90,10 +90,14 @@ export async function* sendTurn(
   signal?: AbortSignal,
   variant: Profile = profile(),
   // Only execution tasks require action. A chat question can be answered directly.
-  { requireAction = false } = {},
+  { requireAction = false, recoveryModel }: {
+    requireAction?: boolean;
+    recoveryModel?: Agent["model"];
+  } = {},
 ): AsyncGenerator<SessionEvent> {
   const { agent } = session;
   let current = session;
+  let model = agent.model;
   let attemptedTool = false;
   let steps = 0;
   let total: TokenUsage | undefined;
@@ -141,12 +145,15 @@ export async function* sendTurn(
       if (turn) yield turn;
       return;
     }
+    // Escalate only the remaining calls of this turn after a real cutoff.
+    // Preserve the initial model settings for subsequent user requests.
+    if (variant === "elastic" && finishReason === "length" && recoveryModel) model = recoveryModel;
     evidence.continuations++;
     prompt = next.reminder;
     current = new Session({
       agent: new Agent({
         name: agent.name,
-        model: agent.model,
+        model,
         tools: agent.tools,
         approve: agent.approve,
         maxSteps: next.maxSteps,

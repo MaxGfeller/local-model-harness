@@ -25,6 +25,8 @@ export function outputLimit(value = process.env.HARNESS_MAX_OUTPUT_TOKENS ?? "40
   return n;
 }
 
+export const extendedLimit = 8192;
+
 interface ModelOptions {
   gateway?: { baseURL: string; apiKey: string };
   maxOutputTokens?: number;

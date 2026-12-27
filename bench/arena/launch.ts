@@ -19,7 +19,10 @@ export async function launch(arm: Arm, task: string, dir: string, job: string, v
   taskName(task);
   mkdirSync(dir, { recursive: true });
   const trace = join(dir, job + ".jsonl");
-  const proxy = await gateway(call => appendFileSync(trace, JSON.stringify(call) + "\n"));
+  const proxy = await gateway(
+    call => appendFileSync(trace, JSON.stringify(call) + "\n"),
+    { elastic: arm === "local" && variant === "elastic" },
+  );
   const inside = arm !== "local" && arm !== "terminus";
   const base = proxy.url(inside);
   const [agent, version] = agents[arm].split("@");

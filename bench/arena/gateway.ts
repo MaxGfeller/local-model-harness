@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { defaultModel, openRouterKey } from "../../src/model.js";
+import { defaultModel, extendedLimit, openRouterKey } from "../../src/model.js";
 import { measure, type Call } from "../metrics.js";
 
 export const model = defaultModel("openrouter");
@@ -10,7 +10,7 @@ export const cap = 4096;
 
 // Route every harness through one metering point. Do not forward caller
 // credentials, choose a different backend, or expose a paid key in Docker.
-export function pinnedRequest(body: Record<string, unknown>) {
+export function pinnedRequest(body: Record<string, unknown>, elastic = false) {
   const {
     messages, tools, tool_choice, response_format, stop, stream, parallel_tool_calls,
   } = body;
@@ -18,17 +18,20 @@ export function pinnedRequest(body: Record<string, unknown>) {
     model, messages, tools, tool_choice, response_format, stop, stream, parallel_tool_calls,
     ...(stream === true && { stream_options: { include_usage: true } }),
     provider: { only: ["inworld"], allow_fallbacks: false },
-    max_tokens: cap,
+    max_tokens: elastic && body.max_tokens === extendedLimit ? extendedLimit : cap,
     reasoning_effort: "low",
   };
 }
 
-export type MeteredCall = Call & { status?: number; failed?: boolean };
+export type MeteredCall = Call & { limit?: number; status?: number; failed?: boolean };
 
 export async function gateway(
   record: (call: MeteredCall) => void,
-  key = openRouterKey(),
-  request = fetch,
+  { key = openRouterKey(), request = fetch, elastic = false }: {
+    key?: string;
+    request?: typeof fetch;
+    elastic?: boolean;
+  } = {},
 ) {
   const token = randomUUID();
   let attempts = 0;
@@ -52,7 +55,8 @@ export async function gateway(
         raw += chunk;
         if (raw.length > 32_000_000) throw new Error("Request too large");
       }
-      const body = pinnedRequest(JSON.parse(raw));
+      const body = pinnedRequest(JSON.parse(raw), elastic);
+      call.limit = body.max_tokens;
       const upstream = await request("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         body: JSON.stringify(body),

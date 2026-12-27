@@ -10,6 +10,9 @@ test("the comparison fixes model, reasoning, generation budget and provider", ()
   assert.equal(pinned.model, model);
   assert.deepEqual(pinned.provider, { only: ["inworld"], allow_fallbacks: false });
   assert.equal(pinned.max_tokens, 4096);
+  assert.equal(pinnedRequest({ max_tokens: 8192 }).max_tokens, 4096);
+  assert.equal(pinnedRequest({ max_tokens: 8192 }, true).max_tokens, 8192);
+  assert.equal(pinnedRequest({ max_tokens: 9000 }, true).max_tokens, 4096);
   assert.equal(pinned.reasoning_effort, "low");
   assert.deepEqual(pinned.tools, ["a"]);
   assert.deepEqual(pinned.messages, ["message"]);
@@ -21,7 +24,7 @@ test("meter records OpenRouter usage for JSON and split SSE without saving conte
     provider: "Inworld", choices: [{delta: {content: "private"}, finish_reason: "stop"}],
     usage: { prompt_tokens: 100, prompt_tokens_details: { cached_tokens: 60 }, completion_tokens: 12, cost: 0.01 },
   });
-  const proxy = await gateway(c => calls.push(c), "private-key", async (url, init) => {
+  const proxy = await gateway(c => calls.push(c), { key: "private-key", request: async (url, init) => {
     assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
     assert.equal(new Headers(init?.headers).get("authorization"), "Bearer private-key");
     if (!JSON.parse(String(init?.body)).stream) return Response.json(JSON.parse(data));
@@ -32,7 +35,7 @@ test("meter records OpenRouter usage for JSON and split SSE without saving conte
         controller.close();
       },
     }), { headers: { "content-type": "text/event-stream" } });
-  });
+  }});
   t.after(() => proxy.close());
   const url = proxy.url(false) + "/chat/completions";
   assert.equal((await fetch(url, { method: "POST" })).status, 403);
