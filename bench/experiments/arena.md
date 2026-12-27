@@ -20,7 +20,7 @@ Test `literal` against `recover` with identical tools and cutoff recovery. Add o
 
 ## H13 • Recover command timeouts
 
-Two independent trials ended inside Harbor's Docker adapter. The sampler's first command tried to install a runtime. The SQL task's second command timed the unoptimized query. At 60 and 120 seconds respectively Harbor raised a RuntimeError that bypassed our TimeoutError handler. Neither model received a tool result. Both scored zero.
+Two independent trials ended inside Harbor's Docker adapter. The sampler's first command tried to install a runtime. The SQL task's second command timed the unoptimized query. At 60 and 120 seconds respectively Harbor raised a RuntimeError that bypassed our TimeoutError handler. Neither model received a tool result. The sampler scored zero. SQL was ungraded.
 
 Keep the original prompt and model. Enforce the timeout within the remote shell, return partial output and an actionable status, and recognize Harbor's transport timeout specifically. Check for progress beyond the failed command and external verifier success separately. Use the previously frozen harness for controls. The overall trial deadline is unchanged.
 
@@ -96,3 +96,30 @@ Compare a short instruction to seek independent evidence with a fresh timeout-aw
 The original CoreWars trial measured 71 wins where the request required 75. It reported the count accurately but stopped four wins short. A good aggregate concealed an unsatisfied individual constraint. Several tasks combine correctness with a size or speed target.
 
 Compare `targets` with fresh `recover` controls on winning-avg-corewars, distribution-search, circuit-fibsqrt, portfolio-optimization, write-compressor and extract-elf. Both have the remote timeout fix and one cutoff recovery. The candidate adds one instruction on explicit bounds. Measure whether it checks all requirements on a single final artifact. No mandatory extra model call.
+
+## Results from the first controlled rounds
+
+The frozen validation candidate was commit `22e0d25` against `203eba4`. We ran the tasks in opposite orders in fresh containers. Only the 12 reserved pairs measure H17 on unseen tasks. Development sets overlap. A win is a change from zero to one on the same task. These are single attempts unless specified.
+
+| Pair | Scored | Solved | Generated tokens | Uncached input | Agent seconds | USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| H13 timeout handling vs original | 5 | 4 → 4 | 11,843 → 47,278 | 15,505 → 22,854 | 276 → 950 | .0244 → .0914 |
+| H14 consumer vs timeout-aware | 4 | 3 → 2 | 10,140 → 16,524 | 29,893 → 27,648 | 556 → 488 | .0426 → .0501 |
+| H16 lean vs timeout-aware | 6 | 4 → 3 | 37,099 → 24,440 | 22,715 → 21,196 | 1,100 → 809 | .0708 → .0474 |
+| H17 careful vs original, reserved | 12 | 8 → 9 | 50,523 → 69,566 | 37,305 → 49,886 | 356 → 565 | .0869 → .1227 |
+| H17 careful vs original, development | 8 | 3 → 5 | 14,023 → 22,445 | 15,734 → 33,217 | 744 → 1,550 | .0267 → .0484 |
+| H18 elastic vs careful, first round | 4 | 1 → 2 | 34,853 → 46,327 | 24,084 → 30,126 | 1,090 → 1,390 | .0623 → .1215 |
+| H18 elastic vs careful, second round | 4 | 2 → 2 | 23,907 → 40,133 | 11,690 → 12,272 | 1,247 → 1,414 | .0399 → .0710 |
+
+- H13 made a command timeout observable. SQL is outside its five matched pairs because the original verifier never returned a grade. The candidate passed five checks, including row equality. The median still exceeded the relative speed threshold. The timeout change fixes a real transport failure even when it buys more time for an unsuccessful solution.
+- H14 won Git deployment. It lost nginx after adding another log field and lost the Cython build on a repository check. H16 won the same deployment and lost the polyglot and regex. Neither prompt merits promotion.
+- H17 won the Rust/C++ polyglot. The original hit two length stops in three calls without producing a file. The candidate recovered from two truncations and compiled both versions. No other reserved reward changed. A single discordant pair cannot distinguish improvement from noise. On the separate development sample the gains were Git deployment and OCR.
+- The H17 HTML filter still changed five of twelve clean files and missed a dangerous case. Its own tests were insufficient. Raman passed one of three checks, down from two. Both variants missed the compressor. Binary rewards hide these differences.
+
+### Did the larger response budget cause the wins?
+
+On the compressor, careful failed twice. Elastic passed twice. Its first run produced correct output at 2,543 bytes, then optimized to 2,269 bytes. Its second achieved 2,474 bytes. The limit was 2,500 bytes. The largest responses used 5,315 and 4,370 tokens, so both actually used the increased capacity. The first success took 406 seconds and 30,262 generated tokens. The second took 142 seconds and 24,893. The paired failures took 106 and 21 seconds. A failure that never produces an artifact is cheap.
+
+The first round also included the R sampler, ELF and C/Python polyglot. The repeat replaced ELF with Git deployment. Git regressed without a length stop, so the changed branch never executed on that task. Both R repeats spent over 800 seconds in commands and ran out of time. The larger limit did not fix installation latency.
+
+The follow-up sample pairs careful and elastic on polyglot-rust-c, bn-fit-modify, regex-chess, make-mips-interpreter, gpt2-codegolf, path-tracing-reverse and sqlite-with-gcov. Count changes on tasks that never used the intervention separately.
