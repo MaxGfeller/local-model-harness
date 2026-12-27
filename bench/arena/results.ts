@@ -37,9 +37,12 @@ export function outcome(dir: string, job: string, arm: Arm, task: Task) {
   const agentFailure = contacted && !!error &&
     /AgentTimeout|AgentExecution|NonZeroAgentExitCode|AgentOutput|AgentStepLimit/.test(error);
   const scored = valid || agentFailure;
+  // A valid reward can arrive even when a process exits abnormally after
+  // saving its solution. Keep that error as a separate diagnostic.
   const reason = !scored ? "infrastructure" :
+    valid && reward === 1 ? "pass" :
     error === "AgentTimeoutError" ? "timeout" :
-    agentFailure ? "agent-error" : reward === 1 ? "pass" : "verifier";
+    agentFailure ? "agent-error" : "verifier";
   const elapsedMs = execution?.finished_at
     ? Date.parse(execution.finished_at) - Date.parse(execution.started_at)
     : null;
@@ -80,9 +83,16 @@ export function summarize(rows: Outcome[], arms: Arm[]) {
       if (!complete.length) return null;
       return Number(complete.reduce((n, row) => n + row[key]!, 0).toFixed(6));
     }
+    // Use the same all-agent sample for head-to-head counts. An agent can
+    // tie our total while solving a different set of problems.
+    const vsLocal = arm !== "local" && arms.includes("local") ? {
+      beatLocal: matched.filter(group => group.get(arm)?.score === 1 && group.get("local")?.score === 0).length,
+      lostToLocal: matched.filter(group => group.get(arm)?.score === 0 && group.get("local")?.score === 1).length,
+    } : {};
     return {
       arm, solved: trials.filter(row => row.score === 1).length, matched: trials.length,
       measured: complete.length, generated: sum("output"), uncached: sum("uncached"), elapsedMs: sum("elapsedMs"), usd: sum("usd"),
+      ...vsLocal,
       incomplete: rows.filter(row => row.arm === arm && row.score == null).length,
     };
   });

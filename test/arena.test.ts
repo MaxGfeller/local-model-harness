@@ -31,6 +31,13 @@ test("comparison only aggregates tasks scored by every agent and validates check
   ], ["local", "pi"]);
   assert.deepEqual(completePair.map(r => [r.matched, r.measured, r.generated, r.usd]),
     [[2, 1, 30, 0.1], [2, 1, 45, 0.2]]);
+  const split = summarize([
+    base, other, { ...base, task: "regex-log", score: 0 },
+    { ...other, task: "regex-log", score: 1 }, { ...base, task: "compile-compcert" },
+  ], ["local", "pi"]);
+  assert.equal(split[0]?.beatLocal, undefined);
+  assert.equal(split[1]?.beatLocal, 1);
+  assert.equal(split[1]?.lostToLocal, 1);
   assert.equal(summarize([base, { ...other, score: null }], ["local", "pi"])[0]?.matched, 0);
   assert.throws(() => summarize([base, base], ["local"]));
   assert.throws(() => summarize([base, { ...other, checksum: "v2" }], ["local", "pi"]));

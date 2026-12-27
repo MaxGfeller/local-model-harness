@@ -93,7 +93,7 @@ pnpm benchmark:arena --run comparison --report
 
 Omit `--task` to run the whole selection. Without `--arm` this requests 390 paid trials. Reuse the run name to resume missing attempts at the same revision. Use a fresh name after changing code or profiles. Use `--retry` only after checking that ungraded trials have stopped. Scored failures stay in the comparison.
 
-In a multi-agent report, `matched` counts tasks graded for every agent. Token, time and cost totals cover only the `measured` subset with complete counters for every agent. Time is summed agent execution time in milliseconds. The two-profile `--against` report shows coverage per metric.
+In a multi-agent report, `matched` counts tasks graded for every agent. Token, time and cost totals cover only the `measured` subset with complete counters for every agent. Time is summed agent execution time in milliseconds. Each opponent’s `beatLocal` and `lostToLocal` count its wins and losses against this harness on the same matched set. A grader pass still counts when an agent errors after saving its work. The CSV preserves both the score and error. The two-profile `--against` report shows coverage per metric.
 
 ## Develop
 
