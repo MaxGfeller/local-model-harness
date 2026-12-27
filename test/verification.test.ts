@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { simulateReadableStream } from "ai";
+import { MockLanguageModelV3 } from "ai/test";
+import { createTerminalSession } from "../src/agent.js";
+import { Evidence, sendTurn } from "../src/verification.js";
+
+function scripted(names: string[]) {
+  return new MockLanguageModelV3({
+    doStream: names.map((name, i) => ({
+      stream: simulateReadableStream({
+        chunks: [
+          ...(name ? [{
+            type: "tool-call" as const, toolCallId: String(i), toolName: name,
+            input: JSON.stringify({ command: "check" }),
+          }] : []),
+          {
+            type: "finish",
+            finishReason: { unified: name ? "tool-calls" : "stop", raw: undefined },
+            usage: {
+              inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+              outputTokens: { total: 1, text: 1, reasoning: 0 },
+            },
+          },
+        ],
+      }),
+    })),
+  });
+}
+
+test("one verification reminder reuses messages and the original budget", async () => {
+  for (const budget of [3, 4]) {
+    const model = scripted(["bash", "", "verify", ""]);
+    const session = createTerminalSession(model, async () => ({
+      exitCode: 0, stdout: "", stderr: "",
+    }), budget, "verify");
+    const evidence = new Evidence();
+    const steps = [];
+    for await (const event of sendTurn(session, "Update", evidence)) {
+      if (event.type === "error") throw event.error;
+      if (event.type === "step.start") steps.push(event.stepNumber);
+    }
+    assert.deepEqual(steps, budget === 3 ? [1, 2] : [1, 2, 3, 4]);
+    assert.equal(evidence.reminded, budget === 4);
+    assert.equal(evidence.status, budget === 3 ? "none" : "passed");
+    if (budget === 4) assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /Update.*Harness reminder/);
+  }
+});
+
+test("only a successful check after the last potential mutation counts", () => {
+  const evidence = new Evidence();
+  function done(toolName: string, exitCode: number) {
+    evidence.observe({ type: "tool.done", toolName, toolCallId: toolName, output: { exitCode } });
+  }
+  done("verify", 0);
+  done("readFile", 0);
+  assert.equal(evidence.status, "passed");
+  done("editFile", 0);
+  assert.equal(evidence.status, "none");
+  done("verify", 124);
+  assert.equal(evidence.status, "failed");
+  evidence.observe({ type: "tool.error", toolCallId: "no", toolName: "verify", error: "ToolDeniedError: denied" });
+  assert.equal(evidence.declined, true);
+});

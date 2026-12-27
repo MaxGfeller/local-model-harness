@@ -1,6 +1,7 @@
 import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
 import { containerSource, projectContext, withContext } from "../src/context.js";
+import { Evidence, sendTurn } from "../src/verification.js";
 import { profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import type { RunCommand } from "../src/bash.js";
@@ -54,6 +55,7 @@ const run: RunCommand = (command, timeoutMs) => {
 const context = profile() === "context" ? await projectContext(containerSource(run), instruction) : "";
 const retrievalCommands = actions.length;
 const session = createTerminalSession(model, run);
+const evidence = new Evidence();
 let result = "incomplete";
 let error: string | undefined;
 let toolResultBytes = 0;
@@ -62,7 +64,7 @@ let toolErrors = 0;
 // Avoid the SDK logging request bodies to the subprocess pipe.
 console.error = () => {};
 try {
-  for await (const event of session.send(withContext(instruction, context))) {
+  for await (const event of sendTurn(session, withContext(instruction, context), evidence)) {
     // Measure what the model receives after output limiting. Keep no shell text.
     if (event.type === "tool.done" || event.type === "tool.error") {
       const value = event.type === "tool.done" ? event.output : event.error;
@@ -84,6 +86,9 @@ send({
   stats: {
     ...totals(calls),
     profile: profile(),
+    checks: evidence.checks,
+    checkStatus: evidence.status,
+    reminded: evidence.reminded,
     retrievalCommands,
     contextBytes: Buffer.byteLength(context),
     toolCalls,

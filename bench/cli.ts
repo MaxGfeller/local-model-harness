@@ -53,7 +53,7 @@ async function main() {
   --provider openrouter|ollama  Defaults to OpenRouter (paid)
   --route SLUG              Pin OpenRouter endpoint (default inworld)
   --model NAME              Override Muse Glimmer 1.5
-  --profile baseline|tools|context    Select a Harbor agent variant
+  --profile baseline|tools|context|verify    Select a Harbor agent variant
   --tool-output standard|compact   Set tool result size policy
   --max-steps N             Per turn, default 500
   --timeout SECONDS         File-only task timeout, default 600
