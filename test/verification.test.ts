@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
-import { createTerminalSession } from "../src/agent.js";
+import { createSession, createTerminalSession } from "../src/agent.js";
 import { Evidence, sendTurn } from "../src/verification.js";
 
 function scripted(names: string[]) {
@@ -103,8 +103,36 @@ test("recovery respects cancellation and normal completion", async () => {
     const session = createTerminalSession(model, async () => assert.fail(), 500, "recover");
     const evidence = new Evidence();
     for await (const event of sendTurn(session, "Fix it", evidence, controller.signal, "recover")) {
-      if (event.type === "done" && reason === "length") controller.abort();
+      if (event.type === "step.done" && reason === "length") controller.abort();
     }
     assert.equal(evidence.reminded, false);
   }
+});
+
+test("a continuation reports a single turn with both calls counted", async () => {
+  const model = scripted(["length", ""]);
+  const session = createTerminalSession(model, async () => assert.fail(), 500, "recover");
+  const events = [];
+  for await (const event of sendTurn(session, "Fix", new Evidence(), undefined, "recover")) {
+    if (event.type === "turn.done" || event.type === "turn.start" || event.type === "done") {
+      events.push(event.type);
+      if (event.type === "turn.done") assert.equal(event.usage.outputTokens, 2);
+      if (event.type === "done") {
+        assert.equal(event.result, "complete");
+        assert.equal(event.totalUsage.inputTokens, 2);
+      }
+    }
+  }
+  assert.deepEqual(events, ["turn.start", "done", "turn.done"]);
+});
+
+test("declining a real OpenHarness approval suppresses recovery", async () => {
+  const model = scripted(["bash", "length"]);
+  const session = createSession(".", model, () => false, 500, "recover");
+  const evidence = new Evidence();
+  for await (const event of sendTurn(session, "Check", evidence, undefined, "recover")) {
+    if (event.type === "error") throw event.error;
+  }
+  assert.equal(evidence.declined, true);
+  assert.equal(evidence.reminded, false);
 });

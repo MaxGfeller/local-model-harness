@@ -1,4 +1,4 @@
-import { Agent, Session, type SessionEvent } from "@openharness/core";
+import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
 import type { Profile } from "./profile.js";
 import { bashTool, type RunCommand } from "./bash.js";
 
@@ -35,6 +35,19 @@ export class Evidence {
   }
 }
 
+// The UI and worker must see just one completed turn, even if the harness
+// sends a second message. Preserve unknown token counters as unknown.
+function combinedUsage(first: TokenUsage, second: TokenUsage): TokenUsage {
+  function sum(a?: number, b?: number) {
+    return a == null || b == null ? undefined : a + b;
+  }
+  return {
+    inputTokens: sum(first.inputTokens, second.inputTokens),
+    outputTokens: sum(first.outputTokens, second.outputTokens),
+    totalTokens: sum(first.totalTokens, second.totalTokens),
+  };
+}
+
 /** One optional follow-up after a premature finish. Reuse history, the
  * approval callback and only the unused portion of the original step budget. */
 export async function* sendTurn(
@@ -45,7 +58,8 @@ export async function* sendTurn(
   variant: Profile = "baseline",
 ): AsyncGenerator<SessionEvent> {
   let steps = 0;
-  let result: string | undefined;
+  let done: Extract<SessionEvent, { type: "done" }> | undefined;
+  let turn: Extract<SessionEvent, { type: "turn.done" }> | undefined;
   let finishReason: string | undefined;
   let failed = false;
   for await (const event of session.send(prompt, { signal })) {
@@ -53,13 +67,19 @@ export async function* sendTurn(
     if (event.type === "step.start") steps++;
     if (event.type === "step.done") finishReason = event.finishReason;
     if (event.type === "error") failed = true;
-    if (event.type === "done") result = event.result;
-    yield event;
+    if (event.type === "done") done = event;
+    else if (event.type === "turn.done") turn = event;
+    else yield event;
   }
 
   const { agent } = session;
   const remaining = agent.maxSteps - steps;
-  if (remaining < 2 || failed || signal?.aborted || evidence.declined) return;
+  if (!done || !turn || remaining < 2 || failed || signal?.aborted || evidence.declined) {
+    if (done) yield done;
+    if (turn) yield turn;
+    return;
+  }
+  const { result } = done;
 
   // A generic stop can also mean interruption. Only a confirmed output
   // cutoff warrants recovery. Ask for fresh tool calls, never replay a fragment.
@@ -74,6 +94,8 @@ export async function* sendTurn(
     reminder = "Harness reminder: no passing verify result covers the final changes. " +
       "Check the original requirements with a targeted test, repair any failure, or explain why verification is unavailable.";
   } else {
+    yield done;
+    yield turn;
     return;
   }
 
@@ -92,11 +114,16 @@ export async function* sendTurn(
   followUp.messages = session.messages;
   for await (const event of followUp.send(reminder, { signal })) {
     evidence.observe(event);
-    if (event.type === "step.start" || event.type === "step.done") {
+    if (event.type === "turn.start") continue;
+    if (event.type === "done") {
+      session.messages = followUp.messages;
+      yield { ...event, totalUsage: combinedUsage(done.totalUsage, event.totalUsage) };
+    } else if (event.type === "turn.done") {
+      yield { ...turn, usage: combinedUsage(turn.usage, event.usage) };
+    } else if (event.type === "step.start" || event.type === "step.done") {
       yield { ...event, stepNumber: steps + event.stepNumber };
     } else {
       yield event;
     }
   }
-  session.messages = followUp.messages;
 }

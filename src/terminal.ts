@@ -110,8 +110,10 @@ export function startTerminal(
         : "";
       if (context) transcript.notice("Included project excerpts (" + context.length + " characters)");
       const events = sendTurn(session, withContext(prompt, context), evidence, controller.signal, variant);
+      let announcedFollowUp = false;
       for await (const event of events) {
-        if (event.type === "turn.start" && evidence.reminded) {
+        if (evidence.reminded && !announcedFollowUp) {
+          announcedFollowUp = true;
           transcript.notice(variant === "recover" ? "Output limit reached. Resuming once…" : "Checking final changes…");
         }
         if (controller.signal.aborted || event.type === "reasoning.delta") continue;
