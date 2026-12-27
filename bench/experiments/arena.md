@@ -123,3 +123,9 @@ On the compressor, careful failed twice. Elastic passed twice. Its first run pro
 The first round also included the R sampler, ELF and C/Python polyglot. The repeat replaced ELF with Git deployment. Git regressed without a length stop, so the changed branch never executed on that task. Both R repeats spent over 800 seconds in commands and ran out of time. The larger limit did not fix installation latency.
 
 The follow-up sample pairs careful and elastic on polyglot-rust-c, bn-fit-modify, regex-chess, make-mips-interpreter, gpt2-codegolf, path-tracing-reverse and sqlite-with-gcov. Count changes on tasks that never used the intervention separately.
+
+## H21 • Validate the combined candidate across eight more tasks
+
+After H19 lost Raman and doubled uncached input, retain the existing elastic build at `a7c02be` unchanged. Compare against the original `203eba4` on eight tasks without a baseline trial at selection time. The primary outcome is the binary reward difference. Record expansion frequency and cost as well. This is a comparison of two configurations with different response budgets. It cannot isolate the prompt, timeout handling or cutoff response.
+
+Use build-pov-ray, caffe-cifar-10, gpt2-codegolf, hf-model-inference, make-doom-for-mips, pytorch-model-recovery, tune-mjcf and video-processing. Reuse the single already planned expandB attempt on gpt2-codegolf. Count it once. Experiments overlap and their scores must not be pooled.
