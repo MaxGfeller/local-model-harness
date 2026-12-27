@@ -11,6 +11,7 @@ interface Trial {
       elapsedMs: number;
       commands: number;
       toolOutput?: string;
+      profile?: string;
       toolResultBytes?: number;
       route?: string | null;
       input?: number | null;
@@ -80,9 +81,12 @@ export function compareJobs(before: Trial[], after: Trial[]) {
   }
   function summarize(trials: Trial[]) {
     // Jobs from before the experiment always used the standard policy.
+    const profiles = new Set(trials.map((t) => t.agent_result.metadata.profile ?? "baseline"));
+    if (profiles.size !== 1) throw new Error("Mixed profiles in a single job.");
     const modes = new Set(trials.map((t) => t.agent_result.metadata.toolOutput ?? "standard"));
     if (modes.size !== 1) throw new Error("Mixed tool output policies in a single job.");
     return {
+      profile: [...profiles][0],
       policy: [...modes][0],
       trials: trials.length,
       reward: average(trials, (t) => t.verifier_result.rewards.reward),

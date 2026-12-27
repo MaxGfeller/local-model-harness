@@ -1,6 +1,8 @@
 import { Agent, Session, type ApproveFn } from "@openharness/core";
 import type { LanguageModel, ToolSet } from "ai";
 import { bashTool, hostBash, type RunCommand } from "./bash.js";
+import { createContainerTools } from "./container-tools.js";
+import { profile } from "./profile.js";
 import { toolOutput } from "./tool-output.js";
 import { createWorkspaceTools } from "./workspace.js";
 
@@ -73,12 +75,15 @@ export function createTerminalSession(
   model: LanguageModel,
   execute: RunCommand,
   maxSteps = stepLimit(),
+  variant = profile(),
 ) {
   return session(
     model,
-    { bash: bashTool(execute) },
+    { ...(variant === "baseline" ? {} : createContainerTools(execute)), bash: bashTool(execute) },
     () => true,
     maxSteps,
-    "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.",
+    variant !== "baseline"
+      ? "You are in an isolated terminal environment. Use file tools to inspect and change code, Bash to build and test. Complete the task in the environment and verify the result."
+      : "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.",
   );
 }

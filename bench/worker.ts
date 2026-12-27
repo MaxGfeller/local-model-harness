@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
+import { profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import type { RunCommand } from "../src/bash.js";
 import { createModel, defaultModel, parseProvider } from "../src/model.js";
@@ -53,6 +54,8 @@ const session = createTerminalSession(model, run);
 let result = "incomplete";
 let error: string | undefined;
 let toolResultBytes = 0;
+const toolCalls: Record<string, number> = Object.create(null);
+let toolErrors = 0;
 // Avoid the SDK logging request bodies to the subprocess pipe.
 console.error = () => {};
 try {
@@ -60,6 +63,8 @@ try {
     // Measure what the model receives after output limiting. Keep no shell text.
     if (event.type === "tool.done" || event.type === "tool.error") {
       const value = event.type === "tool.done" ? event.output : event.error;
+      toolCalls[event.toolName] = (toolCalls[event.toolName] ?? 0) + 1;
+      if (event.type === "tool.error" || (value as { error?: unknown })?.error) toolErrors++;
       toolResultBytes += Buffer.byteLength(JSON.stringify(value) ?? "");
     }
     if (event.type === "error") error = event.error.message;
@@ -75,6 +80,9 @@ send({
   actions,
   stats: {
     ...totals(calls),
+    profile: profile(),
+    toolCalls,
+    toolErrors,
     toolResultBytes,
     toolOutput: toolOutput(),
     route: process.env.HARNESS_ROUTE || null,
