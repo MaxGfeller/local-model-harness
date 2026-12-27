@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { createSession, createTerminalSession } from "../src/agent.js";
+import { defaultProfile } from "../src/profile.js";
 import { Evidence, sendTurn } from "../src/verification.js";
 
 function scripted(names: string[]) {
@@ -36,7 +37,7 @@ test("one verification reminder reuses messages and the original budget", async 
     }), budget, "verify");
     const evidence = new Evidence();
     const steps = [];
-    for await (const event of sendTurn(session, "Update", evidence)) {
+    for await (const event of sendTurn(session, "Update", evidence, undefined, "verify")) {
       if (event.type === "error") throw event.error;
       if (event.type === "step.start") steps.push(event.stepNumber);
     }
@@ -135,4 +136,20 @@ test("declining a real OpenHarness approval suppresses recovery", async () => {
   }
   assert.equal(evidence.declined, true);
   assert.equal(evidence.reminded, false);
+});
+
+test("the default changes no initial tools or instructions in either environment", () => {
+  assert.equal(defaultProfile, "recover");
+  const model = scripted([]);
+  const run = async () => ({ exitCode: 0, stdout: "", stderr: "" });
+  for (const make of [
+    (variant: "recover" | "baseline") => createTerminalSession(model, run, 500, variant),
+    (variant: "recover" | "baseline") => createSession(".", model, () => false, 500, variant),
+  ]) {
+    const original = make("baseline").agent;
+    const candidate: typeof original = make(defaultProfile).agent;
+    assert.equal(candidate.systemPrompt, original.systemPrompt);
+    assert.deepEqual(Object.keys(candidate.tools!), Object.keys(original.tools!));
+    assert.equal(candidate.maxSteps, original.maxSteps);
+  }
 });

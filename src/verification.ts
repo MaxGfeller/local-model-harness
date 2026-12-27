@@ -1,5 +1,5 @@
 import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
-import type { Profile } from "./profile.js";
+import { profile, type Profile } from "./profile.js";
 import { bashTool, type RunCommand } from "./bash.js";
 
 export function verificationTool(run: RunCommand) {
@@ -55,7 +55,7 @@ export async function* sendTurn(
   prompt: string,
   evidence: Evidence,
   signal?: AbortSignal,
-  variant: Profile = "baseline",
+  variant: Profile = profile(),
 ): AsyncGenerator<SessionEvent> {
   let steps = 0;
   let done: Extract<SessionEvent, { type: "done" }> | undefined;
