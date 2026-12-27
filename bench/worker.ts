@@ -52,7 +52,9 @@ const run: RunCommand = (command, timeoutMs) => {
   return result;
 };
 
-const context = profile() === "context" ? await projectContext(containerSource(run), instruction) : "";
+const context = ["context", "focused", "direct"].includes(profile())
+  ? await projectContext(containerSource(run), instruction)
+  : "";
 const retrievalCommands = actions.length;
 const session = createTerminalSession(model, run);
 const evidence = new Evidence();

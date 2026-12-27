@@ -71,6 +71,23 @@ export function createFixtureSession(
   );
 }
 
+// Keep the instructions identical between focused and direct. Only the
+// number of available tools changes between these two profiles.
+export const focusedInstructions = `Source shown in the request is already inspected. Read only missing or changed details.
+Act directly without narrating steps. Batch related operations. Keep the implementation small.
+Test the requested behavior including edge cases, fix failures, then report the outcome in one sentence.`;
+
+function terminalInstructions(variant: ReturnType<typeof profile>) {
+  if (variant === "baseline") {
+    return "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
+  }
+  if (variant === "focused" || variant === "direct") {
+    return "Complete the task in the isolated terminal environment.\n" + focusedInstructions;
+  }
+  return "You are in an isolated terminal environment. Use file tools to inspect and change code, Bash to build and test. Complete the task in the environment and verify the result." +
+    (variant === "verify" ? "\n" + checkInstructions : "");
+}
+
 /** Harbor executes every action remotely. Never register host file tools here. */
 export function createTerminalSession(
   model: LanguageModel,
@@ -81,15 +98,12 @@ export function createTerminalSession(
   return session(
     model,
     {
-      ...(variant === "baseline" ? {} : createContainerTools(execute)),
+      ...(variant === "baseline" || variant === "direct" ? {} : createContainerTools(execute)),
       bash: bashTool(execute),
       ...(variant === "verify" && { verify: verificationTool(execute) }),
     },
     () => true,
     maxSteps,
-    variant !== "baseline"
-      ? "You are in an isolated terminal environment. Use file tools to inspect and change code, Bash to build and test. Complete the task in the environment and verify the result." +
-        (variant === "verify" ? "\n" + checkInstructions : "")
-      : "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.",
+    terminalInstructions(variant),
   );
 }

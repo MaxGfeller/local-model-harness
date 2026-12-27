@@ -1,4 +1,4 @@
-export const profiles = ["baseline", "tools", "context", "verify"] as const;
+export const profiles = ["baseline", "tools", "context", "verify", "focused", "direct"] as const;
 export type Profile = (typeof profiles)[number];
 
 export function profile(value = process.env.HARNESS_PROFILE ?? "baseline"): Profile {

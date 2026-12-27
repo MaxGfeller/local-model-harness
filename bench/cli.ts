@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { AISDKError } from "ai";
+import { profiles } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, parseProvider } from "../src/model.js";
@@ -53,7 +54,7 @@ async function main() {
   --provider openrouter|ollama  Defaults to OpenRouter (paid)
   --route SLUG              Pin OpenRouter endpoint (default inworld)
   --model NAME              Override Muse Glimmer 1.5
-  --profile baseline|tools|context|verify    Select a Harbor agent variant
+  --profile ${profiles.join("|")}    Select a Harbor agent variant
   --tool-output standard|compact   Set tool result size policy
   --max-steps N             Per turn, default 500
   --timeout SECONDS         File-only task timeout, default 600

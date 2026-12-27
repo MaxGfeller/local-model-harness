@@ -17,3 +17,7 @@ We optimize for tasks solved under the same step and time limits. With similar s
 | H4 | Use the findings to refine the most promising approach, then validate on other tasks. | Require a second matched comparison before making any default change. |
 
 Use the same Muse Glimmer 1.5 model via OpenRouter, Inworld route, low effort, 500-step cap and standard output. Start with repeated booking, sheet and warehouse trials, where earlier runs showed mistakes. Reserve the other three projects, both CLI repairs and a Terminal-Bench 2.0 sample for validation. Keep task instructions, tests, and deadlines fixed. Never show hidden tests or verifier results to a running agent. Compare complete jobs including failures and record any exceptions separately.
+
+### Refinement after screening H1
+
+The baseline and tools profiles each passed 5/6. Container executions per attempt rose from 3.5 to 11.5, and initial H2 traces showed repeated reads of supplied files. H4 (`focused`) keeps H2 retrieval and tools, but explicitly tells the model which material it already saw, to batch operations, test edge cases and finish concisely. H5 (`direct`) keeps H4's prompt and retrieval with Bash alone. Compare H4 to H2 and H5 to H4. Both include the cost of initial reads.
