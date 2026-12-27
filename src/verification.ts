@@ -1,4 +1,5 @@
 import { Agent, Session, type SessionEvent } from "@openharness/core";
+import type { Profile } from "./profile.js";
 import { bashTool, type RunCommand } from "./bash.js";
 
 export function verificationTool(run: RunCommand) {
@@ -41,34 +42,54 @@ export async function* sendTurn(
   prompt: string,
   evidence: Evidence,
   signal?: AbortSignal,
-  review = false,
+  variant: Profile = "baseline",
 ): AsyncGenerator<SessionEvent> {
   let steps = 0;
-  let complete = false;
+  let result: string | undefined;
+  let finishReason: string | undefined;
+  let failed = false;
   for await (const event of session.send(prompt, { signal })) {
     evidence.observe(event);
     if (event.type === "step.start") steps++;
-    if (event.type === "done") complete = event.result === "complete";
+    if (event.type === "step.done") finishReason = event.finishReason;
+    if (event.type === "error") failed = true;
+    if (event.type === "done") result = event.result;
     yield event;
   }
 
   const { agent } = session;
   const remaining = agent.maxSteps - steps;
-  if (!complete || remaining < 2 || signal?.aborted || evidence.declined || !evidence.worked) return;
-  if (!review && (!agent.tools?.verify || evidence.status === "passed")) return;
+  if (remaining < 2 || failed || signal?.aborted || evidence.declined) return;
+
+  // A generic stop can also mean interruption. Only a confirmed output
+  // cutoff warrants recovery. Ask for fresh tool calls, never replay a fragment.
+  let reminder: string;
+  let maxSteps = remaining;
+  if (variant === "recover" && result === "stopped" && finishReason === "length") {
+    reminder = "Your last response hit the output limit. Check what was actually saved. Continue the original task with short tool calls. Split long writes into small chunks, run the checks, then finish briefly.";
+  } else if (result === "complete" && evidence.worked && variant === "review") {
+    maxSteps = Math.min(remaining, 6);
+    reminder = "Review the actual solution against the original request. Find a small counterexample that the existing checks missed, focusing on edge cases and exact constraints. Test it. Only change code for a demonstrated problem, then rerun the check. Stop after one review and summarize briefly.";
+  } else if (result === "complete" && evidence.worked && agent.tools?.verify && evidence.status !== "passed") {
+    reminder = "Harness reminder: no passing verify result covers the final changes. " +
+      "Check the original requirements with a targeted test, repair any failure, or explain why verification is unavailable.";
+  } else {
+    return;
+  }
 
   evidence.reminded = true;
   const followUp = new Session({
     agent: new Agent({
-      name: agent.name, model: agent.model, tools: agent.tools, approve: agent.approve,
-      maxSteps: review ? Math.min(remaining, 6) : remaining, instructions: false, systemPrompt: agent.systemPrompt,
+      name: agent.name,
+      model: agent.model,
+      tools: agent.tools,
+      approve: agent.approve,
+      maxSteps,
+      instructions: false,
+      systemPrompt: agent.systemPrompt,
     }),
   });
   followUp.messages = session.messages;
-  const reminder = review
-    ? "Review the actual solution against the original request. Find a small counterexample that the existing checks missed, focusing on edge cases and exact constraints. Test it. Only change code for a demonstrated problem, then rerun the check. Stop after one review and summarize briefly."
-    : "Harness reminder: no passing verify result covers the final changes. " +
-    "Check the original requirements with a targeted test, repair any failure, or explain why verification is unavailable.";
   for await (const event of followUp.send(reminder, { signal })) {
     evidence.observe(event);
     if (event.type === "step.start" || event.type === "step.done") {

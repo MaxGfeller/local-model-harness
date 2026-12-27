@@ -10,13 +10,13 @@ function scripted(names: string[]) {
     doStream: names.map((name, i) => ({
       stream: simulateReadableStream({
         chunks: [
-          ...(name ? [{
+          ...(name && name !== "length" ? [{
             type: "tool-call" as const, toolCallId: String(i), toolName: name,
             input: JSON.stringify({ command: "check" }),
           }] : []),
           {
             type: "finish",
-            finishReason: { unified: name ? "tool-calls" : "stop", raw: undefined },
+            finishReason: { unified: name === "length" ? "length" : name ? "tool-calls" : "stop", raw: undefined },
             usage: {
               inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
               outputTokens: { total: 1, text: 1, reasoning: 0 },
@@ -71,10 +71,40 @@ test("review is a single bounded second pass on an unchanged baseline prompt", a
   assert.equal(session.agent.systemPrompt, control.agent.systemPrompt);
   assert.deepEqual(Object.keys(session.agent.tools!), Object.keys(control.agent.tools!));
   const evidence = new Evidence();
-  for await (const event of sendTurn(session, "Fix it", evidence, undefined, true)) {
+  for await (const event of sendTurn(session, "Fix it", evidence, undefined, "review")) {
     if (event.type === "error") throw event.error;
   }
   assert.equal(model.doStreamCalls.length, 8);
   assert.equal(evidence.reminded, true);
   assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /counterexample/);
+});
+
+test("only an explicit length stop triggers one recovery within the remaining budget", async () => {
+  for (const variant of ["baseline", "recover"] as const) {
+    for (const budget of [2, 3]) {
+      const model = scripted(["length", "length", ""]);
+      const session = createTerminalSession(model, async () => assert.fail("unexpected execution"), budget, variant);
+      const evidence = new Evidence();
+      for await (const event of sendTurn(session, "Fix it", evidence, undefined, variant)) {
+        if (event.type === "error") throw event.error;
+      }
+      const retry = variant === "recover" && budget === 3;
+      assert.equal(evidence.reminded, retry);
+      assert.equal(model.doStreamCalls.length, retry ? 2 : 1);
+      if (retry) assert.match(JSON.stringify(model.doStreamCalls[1]?.prompt), /Fix it.*output limit/);
+    }
+  }
+});
+
+test("recovery respects cancellation and normal completion", async () => {
+  for (const reason of ["length", ""]) {
+    const model = scripted([reason]);
+    const controller = new AbortController();
+    const session = createTerminalSession(model, async () => assert.fail(), 500, "recover");
+    const evidence = new Evidence();
+    for await (const event of sendTurn(session, "Fix it", evidence, controller.signal, "recover")) {
+      if (event.type === "done" && reason === "length") controller.abort();
+    }
+    assert.equal(evidence.reminded, false);
+  }
 });

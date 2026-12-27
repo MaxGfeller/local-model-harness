@@ -33,3 +33,7 @@ H8 tests 8,192 versus 4,096 hosted output tokens per model call with the origina
 ### Counterexample review
 
 H9 (`review`) leaves the initial Bash-only session identical to baseline. If the model used a command and completed, spend at most six remaining steps on one targeted search for a counterexample. Repair only demonstrated defects. This tests whether a fresh look at the requirements helps more than enforcing an exit code. It uses the same model and history, without verifier feedback.
+
+### Conditional continuation
+
+H10 (`recover`) keeps the original model request, but allows a single continuation when the final response explicitly reports an output cutoff. Ask the model to inspect saved state and split edits. Keep the same per-call limit and total step budget. Compare with baseline at a deliberately constrained 2,048 tokens per call, then check generalization separately. This stress test cannot establish a gain at the normal limit.

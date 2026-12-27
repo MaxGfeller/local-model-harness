@@ -96,14 +96,14 @@ const contractInstructions = [
 ].join(" ");
 
 function hasProjectTools(variant: Profile) {
-  return variant !== "baseline" && variant !== "direct" && variant !== "contract" && variant !== "review";
+  return variant !== "baseline" && variant !== "recover" && variant !== "direct" && variant !== "contract" && variant !== "review";
 }
 
 function terminalInstructions(variant: Profile) {
   if (variant === "contract" || variant === "contract-tools") {
     return "Complete the task in the isolated terminal environment.\n" + contractInstructions;
   }
-  if (variant === "baseline" || variant === "review") {
+  if (variant === "baseline" || variant === "recover" || variant === "review") {
     return "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
   }
   if (variant === "focused" || variant === "direct") {
