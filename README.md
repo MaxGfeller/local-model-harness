@@ -78,6 +78,8 @@ Run `pnpm benchmark:budgets` for a [four-way response budget comparison](bench/R
 
 Run `pnpm benchmark:decisions --fixtures` to [evaluate local stall detection](bench/README.md#evaluate-local-decision-models) with Ollama. Use `--alongside` to measure the effect on local Glimmer throughput. See the [three-model results](bench/experiments/decisions.md).
 
+Use `pnpm benchmark:strands` for a [paid, live comparison](bench/README.md#test-strands-reminders-in-live-tasks) of the default harness and two Strands reminder thresholds. The [48-trial pilot](bench/experiments/strands.md) found no reliable score gain.
+
 ## Compare harnesses on Terminal-Bench 2.0
 
 The [arena experiment log](bench/experiments/arena.md) describes the 78-task selection, fixed provider and model, and evaluation protocol. Requires Docker with Linux amd64 support, uv, OpenRouter credit and a reachable host.docker.internal for installed agents. Local here means this repository's agent using hosted inference. Harbor runs commands in fresh containers. Tool results go to OpenRouter. Keep the ignored trial logs private.

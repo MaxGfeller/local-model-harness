@@ -1,0 +1,17 @@
+task,round,included,score,windows,peak,strictStep,sensitiveStep
+adaptive-rejection-sampler,1,false,0,0,,,
+write-compressor,1,true,0,0,,,
+largest-eigenval,1,true,0,10,0.7339490872034139,,45
+cancel-async-tasks,1,true,1,0,,,
+schemelike-metacircular-eval,1,true,0,5,0.8152513337601159,20,20
+regex-chess,1,true,0,0,,,
+adaptive-rejection-sampler,2,false,0,0,,,
+write-compressor,2,true,0,1,0.5927737384988743,,
+largest-eigenval,2,false,1,3,0.6163165848381877,,
+cancel-async-tasks,2,true,1,0,,,
+schemelike-metacircular-eval,2,true,1,4,0.6944452342368941,,15
+regex-chess,2,true,0,0,,,
+path-tracing,1,true,1,5,0.6222122664522173,,
+winning-avg-corewars,1,true,1,7,0.6408368340201765,,
+path-tracing,2,true,1,4,0.5297181983877206,,
+winning-avg-corewars,2,true,0,10,0.780622255203755,,25
