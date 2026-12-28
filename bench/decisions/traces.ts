@@ -1,3 +1,4 @@
+import { actionLabel, describe, progressState, stepLabel } from "../../src/progress.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -21,27 +22,6 @@ type Event =
   | { type: "tool.error"; id: string; error: string }
   | { type: "step.done"; reason: string; usage: { outputTokens: number } };
 
-function clip(text: string, limit: number) {
-  const s = text.replace(/\s+/g, " ").trim();
-  return s.length <= limit ? s : s.slice(0, limit / 2) + "…" + s.slice(-limit / 2);
-}
-
-// Trace redaction and middle truncation can leave partial JSON strings.
-function fields(text: string) {
-  try {
-    return JSON.parse(text) ?? {};
-  } catch {
-    return {};
-  }
-}
-
-function describe(action: string, event: Extract<Event, { type: "tool.done" | "tool.error" }>) {
-  if (event.type === "tool.error") return action + " -> error " + clip(event.error, 66);
-  const { exitCode, stdout, stderr } = fields(event.result);
-  const outcome = exitCode == null ? event.result : `exit ${exitCode} ${stdout ?? ""} ${stderr ?? ""}`;
-  return action + " -> " + clip(outcome, 66);
-}
-
 /** Keep the grader, model identity, token totals and all future events out of the prompt. */
 export function windows(task: string, events: Event[], output?: number): Window[] {
   const pending = new Map<string, string>();
@@ -53,8 +33,7 @@ export function windows(task: string, events: Event[], output?: number): Window[
   const countsOnly = task === "code-from-image";
   for (const e of events) {
     if (e.type === "tool.start") {
-      const args = fields(e.args);
-      pending.set(e.id, e.tool + " " + clip(args.command ?? args.path ?? e.args, 46));
+      pending.set(e.id, actionLabel(e.tool, e.args));
     }
     if (e.type === "tool.done" || e.type === "tool.error") {
       actions.push(describe(pending.get(e.id) ?? "tool", e));
@@ -64,12 +43,11 @@ export function windows(task: string, events: Event[], output?: number): Window[
     step++;
     spent += e.usage.outputTokens;
     const detail = countsOnly ? actions.length + " actions" : actions.join(" | ");
-    const cutoff = e.reason === "length" ? " response cut off" : "";
-    recent.push(`${step}. ${clip(detail || "no tool call", 128)}${cutoff}`);
+    recent.push(stepLabel(step, detail, e.reason === "length"));
     actions = [];
     if (recent.length > 5) recent.shift();
     if (step % 5 === 0) {
-      const state = (countsOnly ? "" : "Task: " + task + "\n") + recent.join("\n");
+      const state = progressState(countsOnly ? "" : task, recent);
       samples.push({ step, state, remaining: output === undefined ? undefined : output - spent });
     }
   }

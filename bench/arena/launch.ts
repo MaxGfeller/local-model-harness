@@ -16,9 +16,12 @@ export const agents = {
 export type Arm = keyof typeof agents;
 
 export async function launch(arm: Arm, task: string, dir: string, job: string, variant: Profile = "recover",
-  experiment?: { budget: Budget; agentTimeMultiplier: number },
+  experiment?: { budget: Budget; agentTimeMultiplier: number; strands?: number | null },
 ) {
-  if (experiment && (arm !== "local" || variant !== (experiment.budget === "elastic" ? "elastic" : "careful")))
+  const strands = experiment?.strands;
+  if (strands !== undefined && (arm !== "local" || variant !== "recover" || experiment?.budget !== "fixed"))
+    throw new Error("Strands trials require the default local profile and fixed budget.");
+  if (experiment && strands === undefined && (arm !== "local" || variant !== (experiment.budget === "elastic" ? "elastic" : "careful")))
     throw new Error("Budget trials require the local harness and matched prompts.");
   const budget = experiment?.budget ?? (arm === "local" && variant === "elastic" ? "elastic" : "fixed");
   taskName(task);
@@ -64,6 +67,9 @@ export async function launch(arm: Arm, task: string, dir: string, job: string, v
         HARNESS_ARENA_URL: base, HARNESS_ARENA_TOKEN: proxy.token, HARNESS_PROVIDER: "openrouter", HARNESS_MODEL: model,
         HARNESS_MAX_STEPS: String(maxCalls),
         HARNESS_MAX_OUTPUT_TOKENS: String(requestLimit(budget, cap) ?? cap),
+        HARNESS_STRANDS_LOG: strands ? join(dir, job + ".decisions") : undefined,
+        HARNESS_STRANDS_TASK: strands ? task : undefined,
+        HARNESS_STRANDS_THRESHOLD: strands ? String(strands) : undefined,
         HARNESS_LOOP_LOG: experiment ? join(dir, job + ".loops") : undefined,
         HARNESS_PROVIDER_LIMIT: budget === "provider" ? "1" : undefined,
         HARNESS_ROUTE: "inworld", HARNESS_PROFILE: variant, HARNESS_TOOL_OUTPUT: "standard",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { simulateReadableStream } from "ai";
+import { strandsReminder, reminder, type Decision } from "../src/strands.js";
+import { simulateReadableStream, wrapLanguageModel } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { createSession, createTerminalSession } from "../src/agent.js";
 import { defaultProfile } from "../src/profile.js";
@@ -245,4 +246,47 @@ test("targets adds one instruction only for explicit bounds and preserves step l
     const history = JSON.stringify(model.doStreamCalls[1]?.prompt);
     assert.equal(history.split("pass/fail assertion").length, prompt.startsWith("at most") ? 2 : 1);
   }
+});
+
+test("Strands sees only the latest tool block and inserts one stable advisory at threshold", async () => {
+  const base = scripted([...Array(12).fill("bash"), ""]);
+  const states: string[] = [];
+  const decisions: Decision[] = [];
+  const model = wrapLanguageModel({
+    model: base,
+    middleware: strandsReminder("example", 0.8, async state => {
+      states.push(state);
+      return states.length === 1 ? 0.79 : 0.8;
+    }, d => decisions.push(d)),
+  });
+  let count = 0;
+  const session = createTerminalSession(model, async () => ({
+    exitCode: 1, stdout: "result-" + ++count, stderr: "token=private",
+  }), 13, "recover");
+  for await (const event of sendTurn(session, "secret task", new Evidence(), undefined, "recover")) {
+    if (event.type === "error") throw event.error;
+  }
+  assert.deepEqual(decisions.map(d => [d.step, d.sent]), [[5, false], [10, true]]);
+  assert.match(states[1]!, /6[.] bash check -> exit 1 result-6/);
+  assert.doesNotMatch(states[1]!, /private|secret task|result-5/);
+  assert.equal(count, 12);
+  base.doStreamCalls.forEach(({ prompt }, i) => {
+    const notes = prompt.filter(m => JSON.stringify(m).includes(reminder));
+    assert.equal(notes.length, Number(i >= 10));
+    if (notes.length) assert.equal(prompt.indexOf(notes[0]!), base.doStreamCalls[9]!.prompt.length + 2);
+  });
+});
+
+test("a failed local decision leaves Glimmer free to finish", async () => {
+  const base = scripted([...Array(5).fill("bash"), ""]);
+  const decisions: Decision[] = [];
+  const model = wrapLanguageModel({
+    model: base,
+    middleware: strandsReminder("task", 0.8, async () => { throw new Error("offline"); }, d => decisions.push(d)),
+  });
+  const session = createTerminalSession(model, async () => ({ exitCode: 0, stdout: "", stderr: "" }), 6);
+  for await (const event of session.send("work")) if (event.type === "error") throw event.error;
+  assert.equal(decisions[0]?.score, null);
+  assert.equal(base.doStreamCalls.length, 6);
+  assert.ok(!JSON.stringify(base.doStreamCalls).includes(reminder));
 });

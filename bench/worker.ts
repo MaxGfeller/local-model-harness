@@ -1,3 +1,6 @@
+import { wrapLanguageModel } from "ai";
+import { strandsReminder } from "../src/strands.js";
+import { decide } from "./decisions/ollama.js";
 import { LoopDetector } from "../src/loop-detector.js";
 import { appendFileSync } from "node:fs";
 import { recordEvent } from "./arena/trace.js";
@@ -35,7 +38,17 @@ const modelOptions = {
   route: process.env.HARNESS_ROUTE || undefined,
   metadataExtractor: measure(calls),
 };
-const model = createModel(provider, name, modelOptions);
+const base = createModel(provider, name, modelOptions);
+const decisionLog = process.env.HARNESS_STRANDS_LOG;
+const model = decisionLog ? wrapLanguageModel({
+  model: base,
+  middleware: strandsReminder(
+    process.env.HARNESS_STRANDS_TASK ?? "",
+    Number(process.env.HARNESS_STRANDS_THRESHOLD),
+    async (state, signal) => (await decide("strands-decider", state, false, signal)).score,
+    decision => appendFileSync(decisionLog, JSON.stringify(decision) + "\n", { mode: 0o600 }),
+  ),
+}) : base;
 const { instruction } = await receive();
 const start = performance.now();
 

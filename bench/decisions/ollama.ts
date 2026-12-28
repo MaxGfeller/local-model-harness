@@ -1,19 +1,19 @@
 export const judges = ["laya", "strands-decider", "pplx-decider-flash"];
 export const glimmer = "muse-glimmer-1.5";
 
-export async function send(path: string, body?: object) {
+export async function send(path: string, body?: object, signal?: AbortSignal) {
   const response = await fetch("http://127.0.0.1:11434" + path, {
     method: body ? "POST" : "GET",
     headers: { "content-type": "application/json" },
     body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(120_000),
+    signal: signal ?? AbortSignal.timeout(120_000),
   });
   if (!response.ok) throw new Error(`Ollama ${path} ${response.status}: ${(await response.text()).slice(0, 200)}`);
   return response;
 }
 
-export async function request(path: string, body?: object) {
-  return (await send(path, body)).json();
+export async function request(path: string, body?: object, signal?: AbortSignal) {
+  return (await send(path, body, signal)).json();
 }
 
 export const questions = {
@@ -27,12 +27,12 @@ export const questions = {
   },
 };
 
-export async function decide(model: string, state: string, reverse = false) {
+export async function decide(model: string, state: string, reverse = false, signal?: AbortSignal) {
   const { instructions, type, criteria } = questions.progress;
   const { stalled, moving } = criteria;
   const prompt = reverse ? { progress: { type, instructions, criteria: { moving, stalled } } } : questions;
   const start = performance.now();
-  const result = await request("/v1/systemone", { model, state, questions: prompt });
+  const result = await request("/v1/systemone", { model, state, questions: prompt }, signal);
   const ms = performance.now() - start;
   const score = result.answers?.progress?.probabilities?.stalled;
   const tokens = result.usage?.input_tokens;

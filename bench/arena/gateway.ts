@@ -1,3 +1,4 @@
+import { reminder } from "../../src/strands.js";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -33,7 +34,7 @@ export function pinnedRequest(body: Record<string, unknown>, budget: Budget = "f
   };
 }
 
-export type MeteredCall = Call & { limit?: number | null; status?: number; failed?: boolean };
+export type MeteredCall = Call & { limit?: number | null; status?: number; failed?: boolean; reminder?: boolean };
 
 export async function gateway(
   record: (call: MeteredCall) => void,
@@ -67,6 +68,9 @@ export async function gateway(
       }
       const body = pinnedRequest(JSON.parse(raw), budget);
       call.limit = body.max_tokens ?? null;
+      // Audit delivery independently of the judge log without saving the prompt.
+      if (Array.isArray(body.messages) && body.messages.some(message =>
+        message?.role === "user" && message.content === reminder)) call.reminder = true;
       const upstream = await request("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         body: JSON.stringify(body),
