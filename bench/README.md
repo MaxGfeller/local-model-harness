@@ -46,7 +46,7 @@ The gateway pins Inworld, low reasoning effort and 500 requests. All four use th
 
 Read `bench-results/budgets/<run>/report.json` for individual outcomes, test counts, usage and loop alerts. Check the `.jsonl` records for actual limits. A null limit means omission. The provider can still apply its own ceiling. The output count includes reasoning tokens. Keep raw logs private.
 
-- `scored` counts task-round pairs with a score from every policy at the same task checksum. Wins and losses are relative to fixed 4,096. `cutoffs` counts responses ending in length. A cutoff can be followed by a passing solution.
+- `scored` counts task-round pairs with a score and a nonempty test report from every policy at the same task checksum. Raw rewards remain in the JSON even when verifier setup failed. Rerun the entire affected task across all four policies in a fresh run. Wins and losses are relative to fixed 4,096. `cutoffs` counts responses ending in length. A cutoff can be followed by a passing solution.
 - `measured` further requires complete usage across all four trials. Compare those token, agent time and dollar totals together. `knownUsd` includes reported charges from partly metered trials. Missing costs stay unknown.
 - `loops` counts trials with an alert and `loopPasses` counts flagged trials that still passed. The observer never changes a prompt or stops a benchmark.
 

@@ -74,6 +74,12 @@ export function readTrial(root: string, trial: Trial) {
 }
 export type Row = NonNullable<ReturnType<typeof readTrial>>;
 
+// All four selected tasks use pytest. Their setup scripts can return a zero
+// before running any tests, e.g. when dependency downloads are unavailable.
+export function graded(row: Row) {
+  return row.score != null && (row.tests ?? 0) > 0;
+}
+
 export function summarizeBudgets(rows: Row[]) {
   const groups = new Map<string, Row[]>();
   for (const row of rows) {
@@ -85,7 +91,7 @@ export function summarizeBudgets(rows: Row[]) {
     groups.set(key, group);
   }
   const scored = [...groups.values()].filter(group =>
-    group.length === budgets.length && group.every(r => r.score != null));
+    group.length === budgets.length && group.every(graded));
   const measured = scored.filter(group => group.every(r =>
     r.output != null && r.reasoning != null && r.uncached != null && r.usd != null && r.elapsedMs != null));
   return budgets.map(budget => {

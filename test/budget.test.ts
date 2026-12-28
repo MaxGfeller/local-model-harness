@@ -33,6 +33,9 @@ test("an incomplete quartet cannot improve scores or reduce comparative cost", (
   assert.deepEqual(summary.map(r => [r.solved, r.loops]), [[1, 1], [2, 0], [2, 0], [2, 0]]);
   assert.deepEqual(summary.map(r => [r.wins, r.losses]), [[0, 0], [1, 0], [1, 0], [1, 0]]);
   assert.throws(() => summarizeBudgets([...rows, rows[0]!]));
+  // Even a numeric zero can be a setup failure. Exclude the entire task-round.
+  rows[8]!.tests = undefined;
+  assert.ok(summarizeBudgets(rows).every(r => r.scored === 1 && r.measured === 0 && r.usd === null));
   rows[0]!.checksum = "changed";
   assert.throws(() => summarizeBudgets(rows));
 });

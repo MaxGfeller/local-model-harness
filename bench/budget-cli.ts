@@ -6,7 +6,7 @@ import { model, maxCalls } from "./arena/gateway.js";
 import { installImage } from "./arena/image.js";
 import { launch } from "./arena/launch.js";
 import { revision } from "./arena/tasks.js";
-import { deadlines, plan, readTrial, seconds, summarizeBudgets } from "./budget.js";
+import { deadlines, graded, plan, readTrial, seconds, summarizeBudgets } from "./budget.js";
 
 const { values } = parseArgs({ options: {
   task: { type: "string", multiple: true }, repeat: { type: "string" },
@@ -78,9 +78,9 @@ const summary = summarizeBudgets(rows);
 console.table(summary.map(({ measured, output, reasoning, uncached, elapsedMs, usd, ...score }) => score));
 console.table(summary.map(({ budget, measured, output, reasoning, uncached, elapsedMs, usd }) =>
   ({ budget, measured, output, reasoning, uncached, elapsedMs, usd })));
-const unverified = rows.filter(r => r.score === 0 && !r.tests);
-if (unverified.length) console.warn("Zeros without test counts", unverified.map(r => r.job));
-const missing = trials.length - rows.filter(r => r.score != null).length;
+const unverified = rows.filter(r => r.score != null && !r.tests);
+if (unverified.length) console.warn("Excluded rewards without test counts", unverified.map(r => r.job));
+const missing = trials.length - rows.filter(graded).length;
 console.log(rows.length, "finished,", missing, "missing grades, finished trials known USD",
   rows.reduce((n, r) => n + r.knownUsd, 0).toFixed(5));
 if (missing) process.exitCode = 1;
