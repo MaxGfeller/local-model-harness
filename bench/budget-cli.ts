@@ -11,8 +11,17 @@ import { deadlines, plan, readTrial, seconds, summarizeBudgets } from "./budget.
 const { values } = parseArgs({ options: {
   task: { type: "string", multiple: true }, repeat: { type: "string" },
   jobs: { type: "string", default: "2" }, run: { type: "string" },
-  report: { type: "boolean" }, list: { type: "boolean" },
+  report: { type: "boolean" }, list: { type: "boolean" }, help: { type: "boolean" },
 }});
+if (values.help) {
+  console.log(`pnpm benchmark:budgets [--task NAME ...] [--repeat N] [--jobs N] [--run NAME]
+  Uses paid OpenRouter inference. Defaults to four tasks, four budgets, one round and two workers.
+  --list                 List available tasks offline
+  --report --run NAME    Rebuild a local report without inference
+  --jobs N               Run 1–4 trials concurrently
+  --repeat N             Repeat the entire comparison 1–20 times`);
+  process.exit(0);
+}
 if (values.list) {
   console.log(Object.keys(deadlines).join("\n"));
   process.exit(0);
@@ -66,9 +75,13 @@ if (!values.report) {
 
 const rows = trials.flatMap(t => readTrial(dir, t) ?? []);
 const summary = summarizeBudgets(rows);
-console.table(summary);
+console.table(summary.map(({ measured, output, reasoning, uncached, elapsedMs, usd, ...score }) => score));
+console.table(summary.map(({ budget, measured, output, reasoning, uncached, elapsedMs, usd }) =>
+  ({ budget, measured, output, reasoning, uncached, elapsedMs, usd })));
+const unverified = rows.filter(r => r.score === 0 && !r.tests);
+if (unverified.length) console.warn("Zeros without test counts", unverified.map(r => r.job));
 const missing = trials.length - rows.filter(r => r.score != null).length;
-console.log(rows.length, "finished,", missing, "missing grades, known USD",
+console.log(rows.length, "finished,", missing, "missing grades, finished trials known USD",
   rows.reduce((n, r) => n + r.knownUsd, 0).toFixed(5));
 if (missing) process.exitCode = 1;
 writeFileSync(join(dir, "report.json"), JSON.stringify({ config, summary, rows }, null, 2));

@@ -56,7 +56,13 @@ export function readTrial(root: string, trial: Trial) {
   const alerts = existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean)
     .map(line => JSON.parse(line).loop as string) : [];
   const { arm, trial: id, ...metrics } = result;
+  // A zero returned before pytest ran can reflect dependency failures.
+  // Retain the raw reward and make the missing verifier evidence visible.
+  const report = join(root, job, id, "verifier", "ctrf.json");
+  const checks = existsSync(report) ? JSON.parse(readFileSync(report, "utf8")).results?.summary : null;
   return {
+    tests: checks?.tests as number | undefined,
+    passed: checks?.passed as number | undefined,
     ...trial, ...metrics,
     longest: result.output == null ? null : Math.max(...calls.map(c => c.output!)),
     over4096: calls.filter(c => (c.output ?? 0) > cap).length,
@@ -83,15 +89,19 @@ export function summarizeBudgets(rows: Row[]) {
   const measured = scored.filter(group => group.every(r =>
     r.output != null && r.reasoning != null && r.uncached != null && r.usd != null && r.elapsedMs != null));
   return budgets.map(budget => {
-    const paired = scored.flat().filter(r => r.budget === budget);
+    const paired = scored.map(group => group.find(r => r.budget === budget)!);
+    const fixed = scored.map(group => group.find(r => r.budget === "fixed")!);
     const complete = measured.flat().filter(r => r.budget === budget);
     function sum(key: "output" | "reasoning" | "uncached" | "elapsedMs" | "usd") {
       return complete.length ? Number(complete.reduce((n, r) => n + r[key]!, 0).toFixed(8)) : null;
     }
     return {
       budget, scored: paired.length, solved: paired.filter(r => r.score === 1).length,
+      wins: paired.filter((r, i) => r.score === 1 && fixed[i]!.score === 0).length,
+      losses: paired.filter((r, i) => r.score === 0 && fixed[i]!.score === 1).length,
       cutoffs: paired.reduce((n, r) => n + r.lengthStops, 0),
       loops: paired.filter(r => r.loopAlerts > 0).length,
+      loopPasses: paired.filter(r => r.loopAlerts > 0 && r.score === 1).length,
       timeouts: paired.filter(r => r.error === "AgentTimeoutError").length,
       measured: complete.length, output: sum("output"), reasoning: sum("reasoning"),
       uncached: sum("uncached"), elapsedMs: sum("elapsedMs"), usd: sum("usd"),
