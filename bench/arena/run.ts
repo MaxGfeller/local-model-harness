@@ -1,5 +1,4 @@
-import { spawn, execFileSync } from "node:child_process";
-import { once } from "node:events";
+import { installImage } from "./image.js";
 import {
   existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync,
 } from "node:fs";
@@ -40,29 +39,6 @@ if (variant === "elastic" && (arms.length !== 1 || arms[0] !== "local" || values
   throw new Error("Elastic response budgets require --arm local and a separate --run.");
 const root = join("bench-results/arena", values.run);
 const localProfile = join(root, "local-profile.txt");
-
-// Only remove the specific, previously absent tag that this job pulled.
-// Other projects, pre-existing images, containers and volumes are untouched.
-async function installImage(task: Task) {
-  const tag = "alexgshaw/" + task + ":20251031";
-  function inspect() {
-    try {
-      return execFileSync("docker", ["image", "inspect", "--format", "{{.Id}}", tag],
-        { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    } catch { return undefined; }
-  }
-  if (inspect()) return () => {};
-  const pull = spawn("docker", ["pull", "--platform", "linux/amd64", tag],
-    { stdio: ["ignore", "ignore", "inherit"] });
-  const [code] = await once(pull, "close");
-  const id = inspect();
-  if (code !== 0 || !id) throw new Error("Could not pull " + tag);
-  return () => {
-    if (inspect() !== id) return;
-    try { execFileSync("docker", ["image", "rm", tag], { stdio: "ignore" }); }
-    catch { console.warn("Retained image in use", tag); }
-  };
-}
 
 function latest(arm: Arm, task: Task, dir = root) {
   const prefix = arm + "-" + task + "-";

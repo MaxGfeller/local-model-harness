@@ -11,8 +11,8 @@ test("the comparison fixes model, reasoning, generation budget and provider", ()
   assert.deepEqual(pinned.provider, { only: ["inworld"], allow_fallbacks: false });
   assert.equal(pinned.max_tokens, 4096);
   assert.equal(pinnedRequest({ max_tokens: 8192 }).max_tokens, 4096);
-  assert.equal(pinnedRequest({ max_tokens: 8192 }, true).max_tokens, 8192);
-  assert.equal(pinnedRequest({ max_tokens: 9000 }, true).max_tokens, 4096);
+  assert.equal(pinnedRequest({ max_tokens: 8192 }, "elastic").max_tokens, 8192);
+  assert.equal(pinnedRequest({ max_tokens: 9000 }, "elastic").max_tokens, 4096);
   assert.equal(pinned.reasoning_effort, "low");
   assert.deepEqual(pinned.tools, ["a"]);
   assert.deepEqual(pinned.messages, ["message"]);
@@ -53,5 +53,31 @@ test("meter records OpenRouter usage for JSON and split SSE without saving conte
     assert.equal(c.output, 12);
     assert.equal(c.usd, 0.01);
     assert.doesNotMatch(JSON.stringify(c), /private/);
+  }
+});
+
+test("budget eval pins the outbound cap or omits it and records the actual setting", async t => {
+  for (const [budget, expected] of [
+    ["fixed", 4096], ["elastic", 8192], ["high", 16384], ["provider", undefined],
+  ] as const) {
+    const calls: MeteredCall[] = [];
+    let sent: Record<string, unknown> | undefined;
+    const proxy = await gateway(c => calls.push(c), {
+      budget, key: "test",
+      request: async (_, init) => {
+        sent = JSON.parse(String(init?.body));
+        return Response.json({ choices: [] });
+      },
+    });
+    t.after(() => proxy.close());
+    const response = await fetch(proxy.url(false) + "/chat/completions", {
+      method: "POST", headers: { Authorization: "Bearer " + proxy.token },
+      body: JSON.stringify({ max_tokens: 8192, max_completion_tokens: 256 }),
+    });
+    await response.json();
+    assert.ok(sent);
+    assert.equal(sent.max_tokens, expected);
+    assert.equal("max_completion_tokens" in sent, false);
+    assert.equal(calls[0]?.limit, expected ?? null);
   }
 });

@@ -26,7 +26,9 @@ const provider = parseProvider(process.env.HARNESS_PROVIDER ?? "openrouter");
 const name = process.env.HARNESS_MODEL || defaultModel(provider);
 const calls: Call[] = [];
 const actions: { atMs: number; elapsedMs: number; exitCode: number }[] = [];
+const providerLimit = process.env.HARNESS_PROVIDER_LIMIT === "1";
 const modelOptions = {
+  maxOutputTokens: providerLimit ? null : undefined,
   gateway: process.env.HARNESS_ARENA_URL && process.env.HARNESS_ARENA_TOKEN
     ? { baseURL: process.env.HARNESS_ARENA_URL, apiKey: process.env.HARNESS_ARENA_TOKEN }
     : undefined,
@@ -114,7 +116,7 @@ send({
   stats: {
     ...totals(calls),
     profile: variant,
-    maxOutputTokens: provider === "openrouter" ? outputLimit() : null,
+    maxOutputTokens: provider === "openrouter" && !providerLimit ? outputLimit() : null,
     recoveryMaxOutputTokens: recoveryModel ? extendedLimit : undefined,
     lengthStops: calls.filter((call) => call.finishReason === "length").length,
     checks: evidence.checks,

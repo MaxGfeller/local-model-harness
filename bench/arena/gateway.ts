@@ -7,10 +7,20 @@ import { measure, type Call } from "../metrics.js";
 export const model = defaultModel("openrouter");
 export const maxCalls = 500;
 export const cap = 4096;
+export const budgets = ["fixed", "elastic", "high", "provider"] as const;
+export type Budget = typeof budgets[number];
+
+// The gateway controls what actually goes over the wire. With "provider"
+// omit the field entirely, even if the client library supplies a default.
+export function requestLimit(budget: Budget, requested: unknown) {
+  if (budget === "provider") return undefined;
+  if (budget === "high") return 16384;
+  return budget === "elastic" && requested === extendedLimit ? extendedLimit : cap;
+}
 
 // Route every harness through one metering point. Do not forward caller
 // credentials, choose a different backend, or expose a paid key in Docker.
-export function pinnedRequest(body: Record<string, unknown>, elastic = false) {
+export function pinnedRequest(body: Record<string, unknown>, budget: Budget = "fixed") {
   const {
     messages, tools, tool_choice, response_format, stop, stream, parallel_tool_calls,
   } = body;
@@ -18,19 +28,19 @@ export function pinnedRequest(body: Record<string, unknown>, elastic = false) {
     model, messages, tools, tool_choice, response_format, stop, stream, parallel_tool_calls,
     ...(stream === true && { stream_options: { include_usage: true } }),
     provider: { only: ["inworld"], allow_fallbacks: false },
-    max_tokens: elastic && body.max_tokens === extendedLimit ? extendedLimit : cap,
+    max_tokens: requestLimit(budget, body.max_tokens),
     reasoning_effort: "low",
   };
 }
 
-export type MeteredCall = Call & { limit?: number; status?: number; failed?: boolean };
+export type MeteredCall = Call & { limit?: number | null; status?: number; failed?: boolean };
 
 export async function gateway(
   record: (call: MeteredCall) => void,
-  { key = openRouterKey(), request = fetch, elastic = false }: {
+  { key = openRouterKey(), request = fetch, budget = "fixed" }: {
     key?: string;
     request?: typeof fetch;
-    elastic?: boolean;
+    budget?: Budget;
   } = {},
 ) {
   const token = randomUUID();
@@ -55,8 +65,8 @@ export async function gateway(
         raw += chunk;
         if (raw.length > 32_000_000) throw new Error("Request too large");
       }
-      const body = pinnedRequest(JSON.parse(raw), elastic);
-      call.limit = body.max_tokens;
+      const body = pinnedRequest(JSON.parse(raw), budget);
+      call.limit = body.max_tokens ?? null;
       const upstream = await request("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         body: JSON.stringify(body),

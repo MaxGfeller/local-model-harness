@@ -29,7 +29,8 @@ export const extendedLimit = 8192;
 
 interface ModelOptions {
   gateway?: { baseURL: string; apiKey: string };
-  maxOutputTokens?: number;
+  // null explicitly delegates the limit to the provider.
+  maxOutputTokens?: number | null;
   metadataExtractor?: OpenAICompatibleProviderSettings["metadataExtractor"];
   route?: string;
 }
@@ -54,7 +55,8 @@ function connection(provider: Provider) {
 
 /** Both entry points share the same model settings and streaming protocol. */
 export function createModel(provider: Provider, name: string, options: ModelOptions = {}) {
-  const limit = provider === "openrouter" ? (options.maxOutputTokens ?? outputLimit()) : undefined;
+  const limit = provider === "openrouter" && options.maxOutputTokens === undefined
+    ? outputLimit() : options.maxOutputTokens;
   const client = createOpenAICompatible({
     name: provider,
     ...(options.gateway ?? connection(provider)),
@@ -62,7 +64,7 @@ export function createModel(provider: Provider, name: string, options: ModelOpti
     metadataExtractor: options.metadataExtractor,
     transformRequestBody: (body) => ({
       ...body,
-      ...(provider === "openrouter" && { max_tokens: body.max_tokens ?? limit }),
+      ...(provider === "openrouter" && { max_tokens: limit === null ? undefined : body.max_tokens ?? limit }),
       // Keep Glimmer's reasoning effort comparable between local and hosted runs.
       ...(/^(meta\/)?muse-glimmer-/.test(name) && { reasoning_effort: "low" }),
       ...(provider === "openrouter" &&

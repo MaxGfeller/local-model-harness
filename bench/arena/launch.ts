@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import type { Profile } from "../../src/profile.js";
 import { taskName } from "./tasks.js";
-import { gateway, maxCalls, model, cap } from "./gateway.js";
+import { gateway, maxCalls, model, cap, requestLimit, type Budget } from "./gateway.js";
 
 export const agents = {
   local: "bench.harbor_agent:LocalHarness",
@@ -15,13 +15,18 @@ export const agents = {
 };
 export type Arm = keyof typeof agents;
 
-export async function launch(arm: Arm, task: string, dir: string, job: string, variant: Profile = "recover") {
+export async function launch(arm: Arm, task: string, dir: string, job: string, variant: Profile = "recover",
+  experiment?: { budget: Budget; agentTimeMultiplier: number },
+) {
+  if (experiment && (arm !== "local" || variant !== (experiment.budget === "elastic" ? "elastic" : "careful")))
+    throw new Error("Budget trials require the local harness and matched prompts.");
+  const budget = experiment?.budget ?? (arm === "local" && variant === "elastic" ? "elastic" : "fixed");
   taskName(task);
   mkdirSync(dir, { recursive: true });
   const trace = join(dir, job + ".jsonl");
   const proxy = await gateway(
     call => appendFileSync(trace, JSON.stringify(call) + "\n"),
-    { elastic: arm === "local" && variant === "elastic" },
+    { budget },
   );
   const inside = arm !== "local" && arm !== "terminus";
   const base = proxy.url(inside);
@@ -36,6 +41,7 @@ export async function launch(arm: Arm, task: string, dir: string, job: string, v
     ...(version ? ["--ak", "version=" + version] : []),
     "-m", provider + "/" + model,
   ];
+  if (experiment) args.push("--agent-timeout-multiplier", String(experiment.agentTimeMultiplier));
   if (arm !== "local") {
     args.push("--base-url", base, "--api-key-name", "OPENAI_API_KEY",
       "--api-format", "openai_chat_completions");
@@ -56,7 +62,10 @@ export async function launch(arm: Arm, task: string, dir: string, job: string, v
         OPENAI_API_KEY: proxy.token, OPENROUTER_API_KEY: proxy.token,
         HARNESS_ARENA_TRACE: arm === "local" ? join(dir, job + ".events") : undefined,
         HARNESS_ARENA_URL: base, HARNESS_ARENA_TOKEN: proxy.token, HARNESS_PROVIDER: "openrouter", HARNESS_MODEL: model,
-        HARNESS_MAX_STEPS: String(maxCalls), HARNESS_MAX_OUTPUT_TOKENS: String(cap),
+        HARNESS_MAX_STEPS: String(maxCalls),
+        HARNESS_MAX_OUTPUT_TOKENS: String(requestLimit(budget, cap) ?? cap),
+        HARNESS_LOOP_LOG: experiment ? join(dir, job + ".loops") : undefined,
+        HARNESS_PROVIDER_LIMIT: budget === "provider" ? "1" : undefined,
         HARNESS_ROUTE: "inworld", HARNESS_PROFILE: variant, HARNESS_TOOL_OUTPUT: "standard",
       },
     });
