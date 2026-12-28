@@ -1,3 +1,4 @@
+import { LoopDetector } from "./loop-detector.js";
 import {
   CombinedAutocompleteProvider,
   Container,
@@ -113,13 +114,20 @@ export function startTerminal(
         : "";
       if (context) transcript.notice("Included project excerpts (" + context.length + " characters)");
       const events = sendTurn(session, withContext(prompt, context), evidence, controller.signal, variant, { recoveryModel });
+      const detector = new LoopDetector();
       let announcedFollowUp = false;
       for await (const event of events) {
         if (evidence.reminded && !announcedFollowUp) {
           announcedFollowUp = true;
           transcript.notice(recoversCutoff(variant) ? "Output limit reached. Resuming…" : "Checking final changes…");
         }
-        if (controller.signal.aborted || event.type === "reasoning.delta") continue;
+        if (controller.signal.aborted) continue;
+        const loop = detector.observe(event);
+        if (loop) {
+          transcript.notice("Possible loop (" + loop + "). Press Esc to stop this turn.");
+          ui.requestRender();
+        }
+        if (event.type === "reasoning.delta") continue;
         if (event.type === "step.start")
           loader.setMessage(`Step ${event.stepNumber}/${maxSteps}  ·  Esc cancel`);
         if (event.type === "retry") loader.setMessage(`Retry ${event.attempt}  ·  Esc cancel`);

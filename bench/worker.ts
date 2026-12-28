@@ -1,3 +1,5 @@
+import { LoopDetector } from "../src/loop-detector.js";
+import { appendFileSync } from "node:fs";
 import { recordEvent } from "./arena/trace.js";
 import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
@@ -67,6 +69,8 @@ const context = settings[variant].preload
 const retrievalCommands = actions.length;
 const session = createTerminalSession(model, run, stepLimit(), variant);
 const evidence = new Evidence();
+const loopLog = process.env.HARNESS_LOOP_LOG;
+const detector = loopLog ? new LoopDetector() : undefined;
 let result = "incomplete";
 let error: string | undefined;
 let toolResultBytes = 0;
@@ -80,6 +84,12 @@ try {
     recoveryModel,
   });
   for await (const event of events) {
+    // Flush immediately so Harbor timeouts retain evidence of a loop.
+    const loop = detector?.observe(event);
+    if (loop && loopLog) {
+      const alert = { loop, step: calls.length, atMs: Math.round(performance.now() - start) };
+      appendFileSync(loopLog, JSON.stringify(alert) + "\n");
+    }
     if (process.env.HARNESS_ARENA_TRACE) {
       recordEvent(process.env.HARNESS_ARENA_TRACE, event, performance.now() - start);
     }
