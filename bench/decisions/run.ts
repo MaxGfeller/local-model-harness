@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { alongside, compare, stop } from "./alongside.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { judges, request } from "./ollama.js";
@@ -7,6 +7,7 @@ import { history } from "./traces.js";
 
 const { values } = parseArgs({ options: {
   model: { type: "string" },
+  alongside: { type: "boolean" },
   fixtures: { type: "boolean" },
   report: { type: "boolean" },
 } });
@@ -15,8 +16,18 @@ if (models.some(model => !judges.includes(model))) throw new Error("Choose one o
 
 const dir = "bench-results/decisions";
 mkdirSync(dir, { recursive: true });
-const trials = values.fixtures || values.report ? [] : history();
+if (values.fixtures && values.alongside) throw new Error("Choose either --fixtures or --alongside");
+const trials = values.alongside || values.fixtures || values.report ? [] : history();
 for (const model of models) {
+  if (values.alongside) {
+    const path = `${dir}/${model}-alongside.json`;
+    if (!values.report) {
+      const data = await alongside(model);
+      writeFileSync(path, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
+    }
+    console.log(compare(JSON.parse(readFileSync(path, "utf8"))));
+    continue;
+  }
   const path = `${dir}/${model}-${values.fixtures ? "fixtures" : "replay"}.json`;
   if (!values.report) {
     const loaded = (await request("/api/ps")).models.some((m: { name: string }) => m.name === model + ":latest");
@@ -24,7 +35,7 @@ for (const model of models) {
       const results = await replay(model, trials);
       writeFileSync(path, JSON.stringify(results, null, 2) + "\n", { mode: 0o600 });
     } finally {
-      if (!loaded) execFileSync("ollama", ["stop", model], { stdio: "ignore" });
+      if (!loaded) stop(model);
     }
   }
   const data: Replay = JSON.parse(readFileSync(path, "utf8"));
