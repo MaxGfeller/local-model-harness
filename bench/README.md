@@ -17,6 +17,8 @@ pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 
 ## Compare response budgets
 
+See the [first Glimmer results](experiments/budgets.md) and [all 40 trials](experiments/budget-trials.csv).
+
 `pnpm benchmark:budgets` uses paid Muse Glimmer 1.5 inference through OpenRouter and four Terminal-Bench 2.0 tasks. A single round starts 16 fresh Harbor containers over the course of the run, two at a time by default. Use a unique run name. Listing tasks and rebuilding an existing report are offline operations.
 
 ```sh
