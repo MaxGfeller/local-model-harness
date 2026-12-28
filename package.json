@@ -15,6 +15,7 @@
     "benchmark": "tsx bench/cli.ts",
     "benchmark:report": "tsx bench/experiment.ts",
     "benchmark:budgets": "tsx bench/budget-cli.ts",
+    "benchmark:decisions": "tsx bench/decisions/run.ts",
     "benchmark:arena": "tsx bench/arena/run.ts",
     "benchmark:compare": "tsx bench/compare.ts"
   },
