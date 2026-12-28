@@ -49,6 +49,26 @@ Scores use the model's probability for `stalled`, with an inclusive 0.8 threshol
 
 Use `--model` to select one judge in any mode. Add `--report` to read existing JSON results without inference. A fresh measurement replaces that model's file for the selected mode in `bench-results/decisions/`.
 
+## Test Strands reminders in live tasks
+
+`pnpm benchmark:strands` runs **paid** Glimmer inference on OpenRouter with local Strands decisions. It requires the Docker and Harbor setup above and a running local Ollama with the decision endpoint. Start with one task or list the eight available tasks offline.
+
+```sh
+ollama pull strands-decider
+pnpm benchmark:strands --list
+pnpm benchmark:strands --run pilot --task write-compressor
+pnpm benchmark:strands --run comparison --repeat 2 --jobs 3
+pnpm benchmark:strands --report --run comparison
+pnpm -s benchmark:strands --report --run comparison --csv > bench-results/strands/comparison.csv
+```
+
+The default is one round, three concurrent jobs and 24 trials. Use a new run name for each batch. Repeat `--task` to select multiple tasks. An offline report can pool disjoint task lists by repeating `--run` with compatible saved plans.
+
+- **Control** runs the standard `recover` harness without any decision calls. **Strict** and **sensitive** add one [fixed reminder](../src/strands.ts) at a Strands score of at least 0.8 or 0.65 respectively. At each five-step boundary before another generation, the judge sees the task slug and bounded action and outcome excerpts. It cannot run tools, change the budget or end the task. Judge errors and five-second timeouts leave the agent running.
+- **Delivery** is checked twice. The worker records the triggering step and the gateway records the first successful model request containing the advisory. The same note remains at its original location in subsequent requests. Independent trials can diverge before any reminder. A difference in those trials cannot be attributed to a reminder alone.
+- **Scoring** uses binary Terminal-Bench 2.0 rewards in fresh Harbor environments. Each arm gets 240 agent seconds, 500 calls, a 4,096-token response limit and the same Inworld route. Only complete task-round triples with matching task checksums and test evidence count toward the primary comparison. Agent timeouts with test evidence count. Efficiency totals require complete usage in all three trials. An incomplete report exits nonzero and preserves the available rows.
+- **Storage** under `bench-results/strands/<run>/` includes a plan, per-call counters, private event logs, numeric decision logs, Harbor results and reports. Keep command traces local. CSV exports omit prompts, tool contents and credentials.
+
 ## Compare response budgets
 
 See the [first Glimmer results](experiments/budgets.md) and [all 40 trials](experiments/budget-trials.csv).

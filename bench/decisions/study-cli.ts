@@ -12,7 +12,7 @@ import { analyze, deadlines, plan, readTrial, seconds, thresholds } from "./stud
 
 const { values } = parseArgs({ options: {
   task: { type: "string", multiple: true }, repeat: { type: "string" },
-  jobs: { type: "string", default: "3" }, run: { type: "string" },
+  jobs: { type: "string", default: "3" }, run: { type: "string", multiple: true }, csv: { type: "boolean" },
   report: { type: "boolean" }, list: { type: "boolean" },
 }});
 if (values.list) {
@@ -21,8 +21,11 @@ if (values.list) {
 }
 if (values.report && (!values.run || values.task || values.repeat))
   throw new Error("Use --report --run NAME to read the saved plan.");
-const name = values.run ?? new Date().toISOString().replace(/[:.]/g, "-");
-if (!/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error("Invalid run name.");
+const names = values.run ?? [new Date().toISOString().replace(/[:.]/g, "-")];
+if (!values.report && (names.length > 1 || values.csv))
+  throw new Error("Multiple run names and CSV output require --report.");
+if (names.some(name => !/^[a-zA-Z0-9_-]+$/.test(name))) throw new Error("Invalid run name.");
+const name = names[0]!;
 const dir = join("bench-results/strands", name);
 const file = join(dir, "plan.json");
 const jobs = Number(values.jobs);
@@ -33,7 +36,7 @@ const config = values.report ? JSON.parse(readFileSync(file, "utf8")) : {
   commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
 };
 const trials = plan(config.tasks, config.repeat);
-console.log(dir, trials.length, "planned");
+if (!values.report) console.log(dir, trials.length, "planned");
 
 if (!values.report) {
   mkdirSync(dir, { recursive: true });
@@ -68,10 +71,34 @@ if (!values.report) {
   }
 }
 
+// Pool disjoint task sets only. Never silently substitute a repeat from a
+// different run or combine different judge versions and execution policies.
 const rows = trials.flatMap(t => readTrial(dir, t) ?? []);
+let planned = trials.length;
+const seen = new Set(config.tasks);
+for (const other of names.slice(1)) {
+  const root = join("bench-results/strands", other);
+  const next = JSON.parse(readFileSync(join(root, "plan.json"), "utf8"));
+  for (const field of ["model", "route", "profile", "cap", "maxCalls", "seconds", "thresholds", "revision", "judge", "commit"]) {
+    if (JSON.stringify(config[field]) !== JSON.stringify(next[field]))
+      throw new Error("Incompatible study setting: " + field);
+  }
+  for (const task of next.tasks) {
+    if (seen.has(task)) throw new Error("Repeated task across runs: " + task);
+    seen.add(task);
+  }
+  const batch = plan(next.tasks, next.repeat);
+  planned += batch.length;
+  rows.push(...batch.flatMap(t => readTrial(root, t) ?? []));
+}
 const report = analyze(rows);
-console.table(report.summary);
-console.log("Finished", rows.length, "known USD", rows.reduce((n, r) => n + r.knownUsd, 0).toFixed(5));
-writeFileSync(join(dir, "report.json"), JSON.stringify({ config, ...report }, null, 2));
-if (rows.length) writeFileSync(join(dir, "trials.csv"), csv(report.trials) + "\n");
-if (report.trials.filter(t => t.included).length < trials.length) process.exitCode = 1;
+if (values.csv) console.log(csv(report.trials));
+else {
+  console.table(report.summary);
+  console.log("Finished", rows.length, "of", planned, "known USD", rows.reduce((n, r) => n + r.knownUsd, 0).toFixed(5));
+  if (names.length === 1) {
+    writeFileSync(join(dir, "report.json"), JSON.stringify({ config, ...report }, null, 2));
+    if (rows.length) writeFileSync(join(dir, "trials.csv"), csv(report.trials) + "\n");
+  }
+}
+if (report.trials.filter(t => t.included).length < planned) process.exitCode = 1;
