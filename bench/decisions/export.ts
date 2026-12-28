@@ -19,6 +19,7 @@ export function throughputRows(data: Awaited<ReturnType<typeof alongside>>) {
   return data.rows.map(row => ({
     model: data.model, mode: row.mode, prompt: row.index, output: row.count, cached: row.cached,
     tokensPerSecond: row.rate.toFixed(4), firstMs: row.ttft.toFixed(3), wallMs: row.wall.toFixed(3),
+    coResident: Boolean(data.together), cycleMs: (row.cycleMs ?? row.wall).toFixed(3),
     startedDuring: row.decisions.filter(d => d.startedDuring).length,
     finishedDuring: row.decisions.filter(d => d.finishedDuring).length,
     decision1Ms: row.decisions[0]?.ms.toFixed(3), decision2Ms: row.decisions[1]?.ms.toFixed(3),

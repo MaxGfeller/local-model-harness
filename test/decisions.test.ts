@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { compare } from "../bench/decisions/alongside.js";
 import { csv, replayRows } from "../bench/decisions/export.js";
 import { fixtures } from "../bench/decisions/fixtures.js";
 import { summarize, type Replay } from "../bench/decisions/replay.js";
@@ -87,4 +88,22 @@ test("ranking gives ties half credit and reversal checks the same threshold", ()
   assert.equal(report.fixtures.auc, 0.75);
   assert.equal(report.orderFlips, 1);
   assert.equal(report.fixtures.falseAlerts, 1);
+});
+
+test("queued decisions increase cycle time even when decode rate is unchanged", () => {
+  const memory = { size: 10, size_vram: 10, context_length: 512, digest: "fake" };
+  const chat = { index: 0, ttft: 100, count: 96, rate: 24, cached: 0, wall: 4100, cycleMs: 4100, decisions: [] };
+  const summary = compare({
+    model: "test", alone: memory, judge: memory, together: undefined, checks: [false],
+    rows: [
+      { ...chat, mode: "before" }, { ...chat, mode: "idle" },
+      { ...chat, mode: "active", cycleMs: 9100, decisions: [{ ms: 9000, startedDuring: true, finishedDuring: false }] },
+      { ...chat, mode: "after" },
+    ],
+  });
+  assert.equal(summary.coResident, false);
+  assert.equal(summary.finishedDuring, 0);
+  assert.equal(summary.startedDuring, 1);
+  assert.equal(summary.percentChange, 0);
+  assert.equal(summary.activeCycle - summary.soloWall, 5000);
 });

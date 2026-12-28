@@ -42,15 +42,22 @@ async function generate(model: string, mode: Mode, index: number) {
     if (!chunk.done) continue;
     const end = performance.now();
     if (!first || !chunk.eval_count || !chunk.eval_duration) throw new Error("Missing Glimmer stream metrics");
-    const decisions = (await calls ?? []).map(call => ({
+    const responses = await calls ?? [];
+    const cycleMs = Math.max(end, ...responses.map(c => c.start + c.ms)) - start;
+    const decisions = responses.map(call => ({
       ms: call.ms, startedDuring: call.start < end, finishedDuring: call.start + call.ms <= end,
     }));
     return {
       mode, index, count: chunk.eval_count as number, cached: chunk.prompt_eval_cached_count ?? 0,
-      rate: chunk.eval_count * 1e9 / chunk.eval_duration, ttft: first - start, wall: end - start, decisions,
+      rate: chunk.eval_count * 1e9 / chunk.eval_duration, ttft: first - start, wall: end - start, cycleMs, decisions,
     };
   }
   throw new Error("Incomplete Glimmer stream");
+}
+
+async function isLoaded(model: string) {
+  const { models }: { models: { name: string }[] } = await request("/api/ps");
+  return models.some(m => m.name === model + ":latest");
 }
 
 export async function alongside(model: string) {
@@ -64,23 +71,29 @@ export async function alongside(model: string) {
 
     await decide(model, fixtures[0]!.state);
     const judge = await resident(model);
+    // Ollama can swap one model out to serve the other. Test concurrent
+    // requests anyway, and distinguish queuing from actual stream overlap.
+    const checks = [await isLoaded(glimmer)];
     for (const index of tasks.keys()) {
       const order: Mode[] = index % 2 ? ["active", "idle"] : ["idle", "active"];
       for (const mode of order) {
+        if (mode === "idle" && !(await isLoaded(model))) {
+          await decide(model, fixtures[0]!.state);
+        }
         rows.push(await generate(model, mode, index));
-        await resident(glimmer);
-        await resident(model);
+        checks.push(await isLoaded(glimmer) && await isLoaded(model));
       }
       console.log(model, "paired prompt", index + 1);
     }
-    const together = { glimmer: await resident(glimmer), judge: await resident(model) };
-    stop(model);
+    const together = checks.every(Boolean)
+      ? { glimmer: await resident(glimmer), judge: await resident(model) }
+      : undefined;
+    if (await isLoaded(model)) stop(model);
     for (const index of tasks.keys()) rows.push(await generate(model, "after", index));
-    return { model, alone, judge, together, rows };
+    return { model, alone, judge, together, checks, rows };
   } finally {
-    const current = (await request("/api/ps")).models;
     for (const name of [model, glimmer]) {
-      if (current.some((m: { name: string }) => m.name === name + ":latest")) stop(name);
+      if (await isLoaded(name)) stop(name);
     }
   }
 }
@@ -89,7 +102,7 @@ export function stop(model: string) {
   execFileSync("ollama", ["stop", model], { stdio: "ignore" });
 }
 
-export function compare({ rows, model, together }: Awaited<ReturnType<typeof alongside>>) {
+export function compare({ rows, model, together, checks }: Awaited<ReturnType<typeof alongside>>) {
   const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
   const rates = (mode: Mode) => rows.filter(row => row.mode === mode).map(row => row.rate);
   const solo = mean([...rates("before"), ...rates("after")]);
@@ -101,6 +114,9 @@ export function compare({ rows, model, together }: Awaited<ReturnType<typeof alo
     startedDuring: calls.filter(c => c.startedDuring).length,
     finishedDuring: calls.filter(c => c.finishedDuring).length,
     p50: percentile(calls.map(c => c.ms), 0.5), p95: percentile(calls.map(c => c.ms), 0.95),
-    judgeBytes: together.judge.size, glimmerBytes: together.glimmer.size,
+    coResident: Boolean(together), residencyChecks: checks,
+    judgeBytes: together?.judge.size, glimmerBytes: together?.glimmer.size,
+    soloWall: mean(rows.filter(r => r.mode === "before" || r.mode === "after").map(r => r.wall)),
+    activeCycle: mean(rows.filter(r => r.mode === "active").map(r => r.cycleMs ?? r.wall)),
   };
 }
