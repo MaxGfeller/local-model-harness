@@ -15,6 +15,40 @@ pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 
 `--list` and `--help` work offline. For public suites, `--list` prints the versioned registry ID. **Omitting `--task` runs the entire selected suite**. Add repeated `--task` flags to select a subset and `--repeat 3` for three fresh attempts per task. Harbor runs one trial at a time. `--oracle` runs task authors' reference solutions without model calls where provided.
 
+## Evaluate local decision models
+
+This experiment runs on the host through Ollama at `127.0.0.1:11434`. It uses neither Docker nor a paid provider. The judges cannot execute commands or interrupt the coding agent. Use an Ollama version with the `/v1/systemone` endpoint and support for the selected models. The measured runs used Ollama 0.40.25 on Apple silicon.
+
+```sh
+ollama pull laya
+ollama pull strands-decider
+ollama pull pplx-decider-flash
+pnpm benchmark:decisions --fixtures
+pnpm benchmark:decisions --fixtures --model laya
+ollama pull muse-glimmer-1.5
+pnpm benchmark:decisions --alongside
+```
+
+**On a fresh checkout**, use `--fixtures` for 12 matched pairs of five-step histories. Each pair has one stalled example and one control. The runner also reverses the two criteria on these fixtures to check answer-order sensitivity. See [the exact histories and manual labels](decisions/fixtures.ts) and [the question](decisions/ollama.ts).
+
+**For historical replay**, keep the original private `.events` files in the run directories referenced by [arena trials](experiments/arena-trials.csv) and [budget trials](experiments/budget-trials.csv) under `bench-results/arena/` and `bench-results/budgets/`. Run from the repository root.
+
+```sh
+pnpm benchmark:decisions
+pnpm benchmark:decisions --report
+pnpm benchmark:decisions --alongside --report
+pnpm -s benchmark:decisions --report --csv > bench-results/decisions/replay.csv
+pnpm -s benchmark:decisions --alongside --report --csv > bench-results/decisions/throughput.csv
+```
+
+The default replay includes the fixtures. A missing or ambiguous trace stops the run. Every fifth completed step with another observed step ahead produces one window. Each window contains the task slug and up to 128 characters of tool activity per step, including abbreviated outcomes. The image puzzle uses counts only. Reasoning, future actions and verifier grades stay out of the prompt. Tool data stays local. Avoid logging server inputs.
+
+Scores use the model's probability for `stalled`, with an inclusive 0.8 threshold and a 0.5 sensitivity check. Count only the first warning per run. The failed-run savings estimate includes all metered output after that warning, including reasoning. This is an optimistic ceiling. No work was actually stopped. A warning on a later pass marks a success at risk. Final failures are a separate measure from the manually labeled windows. Trials with no verifier evidence contribute timing only. Missing token counts never count as zero.
+
+**For resource measurements**, start `--alongside` with no models loaded in Ollama. For each judge the runner warms Glimmer, times four prompts alone, repeats each with the judge idle and active in alternating order, then repeats them alone. A burst of three decisions begins on the first streamed token. The runner checks model residency and records request overlap, server-reported decode speed, wall time and first-token latency. Generated code is discarded. The size reported by Ollama is a snapshot and can vary with allocations. It does not measure peak physical memory.
+
+Use `--model` to select one judge in any mode. Add `--report` to read existing JSON results without inference. A fresh measurement replaces that model's file for the selected mode in `bench-results/decisions/`.
+
 ## Compare response budgets
 
 See the [first Glimmer results](experiments/budgets.md) and [all 40 trials](experiments/budget-trials.csv).

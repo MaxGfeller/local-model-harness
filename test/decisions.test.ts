@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { csv, replayRows } from "../bench/decisions/export.js";
 import { fixtures } from "../bench/decisions/fixtures.js";
 import { summarize, type Replay } from "../bench/decisions/replay.js";
 import { windows } from "../bench/decisions/traces.js";
@@ -58,6 +59,10 @@ test("one warning per eligible trajectory and only metered failed suffixes count
   assert.equal(report.potentialSavings, 90);
   assert.equal(summarize(data, 0.85).potentialSavings, 40);
   assert.equal(report.p95, 10);
+  const exported = csv(replayRows(data));
+  assert.match(exported, /test,m,5,fail,,,,0.8,,100,5.000/);
+  assert.equal(exported.split("\n").length, rows.length + 1);
+  assert.throws(() => csv([{ field: "bad,field" }]));
 });
 
 test("each synthetic stall has a matched progress control", () => {
