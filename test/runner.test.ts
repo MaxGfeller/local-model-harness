@@ -178,3 +178,39 @@ test("an interrupted streamed command cannot reach the runner or be replayed on 
   assert.match(requests[2]!, /output limit/);
   assert.equal(evidence.reminded, true);
 });
+
+test("provider-default streaming exposes repetitive reasoning and preserves the next action", async t => {
+  const { createModel } = await import("../src/model.js");
+  const { createTerminalSession } = await import("../src/agent.js");
+  const { LoopDetector } = await import("../src/loop-detector.js");
+  const detector = new LoopDetector();
+  const alerts = [];
+  let requests = 0;
+  let commands = 0;
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    assert.equal("max_tokens" in JSON.parse(String(init.body)), false);
+    if (++requests > 1) return reply({ content: "Done" }, "stop");
+    return reply({
+      reasoning: "A repeated simulated thought. ".repeat(40),
+      tool_calls: [{
+        index: 0, id: "check", type: "function",
+        function: { name: "bash", arguments: JSON.stringify({ command: "test -f result" }) },
+      }],
+    }, "tool_calls");
+  });
+  const model = createModel("openrouter", "test", {
+    maxOutputTokens: null, gateway: { baseURL: "https://example.invalid", apiKey: "fake" },
+  });
+  const session = createTerminalSession(model, async () => {
+    commands++;
+    return { exitCode: 0, stdout: "", stderr: "" };
+  }, 4, "careful");
+  for await (const event of session.send("check")) {
+    if (event.type === "error") throw event.error;
+    const kind = detector.observe(event);
+    if (kind) alerts.push(kind);
+  }
+  assert.deepEqual(alerts, ["reasoning"]);
+  assert.equal(commands, 1);
+  assert.equal(requests, 2);
+});
