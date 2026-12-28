@@ -18,6 +18,9 @@ test("decision windows exclude future actions, terminal steps and earlier blocks
   const first = windows("build", events, 100);
   assert.equal(first.length, 1);
   assert.equal(first[0]?.remaining, 50);
+  assert.equal(first[0]?.hasResults, true);
+  const empty = windows("build", [...events.slice(0, 7), ...Array(6).fill(step)]);
+  assert.equal(empty[1]?.hasResults, false);
   assert.match(first[0]!.state, /early/);
   assert.doesNotMatch(first[0]!.state, /later/);
   const extended = windows("build", [...events, step]);

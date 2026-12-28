@@ -60,9 +60,12 @@ pnpm benchmark:strands --run pilot --task write-compressor
 pnpm benchmark:strands --run comparison --repeat 2 --jobs 3
 pnpm benchmark:strands --report --run comparison
 pnpm -s benchmark:strands --report --run comparison --csv > bench-results/strands/comparison.csv
+pnpm -s benchmark:strands --report --run comparison --audit-controls > bench-results/strands/controls.csv
 ```
 
 The default is one round, three concurrent jobs and 24 trials. Use a new run name for each batch. Repeat `--task` to select multiple tasks. An offline report can pool disjoint task lists by repeating `--run` with compatible saved plans.
+
+The optional `--audit-controls` flag runs the same local Strands model on completed baseline traces. It uses historical replay windows with tool results and reports the first crossing at each threshold. Unlike the live middleware, replay has explicit cutoff markers and requires a later completed step. This audit measures opportunities to warn on unassisted runs. It cannot estimate what a reminder would have changed.
 
 - **Control** runs the standard `recover` harness without any decision calls. **Strict** and **sensitive** add one [fixed reminder](../src/strands.ts) at a Strands score of at least 0.8 or 0.65 respectively. At each five-step boundary before another generation, the judge sees the task slug and bounded action and outcome excerpts. It cannot run tools, change the budget or end the task. Judge errors and five-second timeouts leave the agent running.
 - **Delivery** is checked twice. The worker records the triggering step and the gateway records the first successful model request containing the advisory. The same note remains at its original location in subsequent requests. Independent trials can diverge before any reminder. A difference in those trials cannot be attributed to a reminder alone.

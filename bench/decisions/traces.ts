@@ -13,6 +13,7 @@ export interface Trial {
 interface Window {
   step: number;
   state: string;
+  hasResults: boolean;
   remaining?: number;
 }
 
@@ -30,6 +31,7 @@ export function windows(task: string, events: Event[], output?: number): Window[
   let spent = 0;
   let step = 0;
   let actions: string[] = [];
+  let hasResults = false;
   const countsOnly = task === "code-from-image";
   for (const e of events) {
     if (e.type === "tool.start") {
@@ -42,13 +44,15 @@ export function windows(task: string, events: Event[], output?: number): Window[
     if (e.type !== "step.done") continue;
     step++;
     spent += e.usage.outputTokens;
+    hasResults ||= actions.length > 0;
     const detail = countsOnly ? actions.length + " actions" : actions.join(" | ");
     recent.push(stepLabel(step, detail, e.reason === "length"));
     actions = [];
     if (recent.length > 5) recent.shift();
     if (step % 5 === 0) {
       const state = progressState(countsOnly ? "" : task, recent);
-      samples.push({ step, state, remaining: output === undefined ? undefined : output - spent });
+      samples.push({ step, state, hasResults, remaining: output === undefined ? undefined : output - spent });
+      hasResults = false;
     }
   }
   if (output !== undefined && spent > output) throw new Error("Trace exceeds metered output");

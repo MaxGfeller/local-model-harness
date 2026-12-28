@@ -8,17 +8,21 @@ import { launch } from "../arena/launch.js";
 import { revision } from "../arena/tasks.js";
 import { csv } from "./export.js";
 import { decide, resident } from "./ollama.js";
+import { windows } from "./traces.js";
 import { analyze, deadlines, plan, readTrial, seconds, thresholds } from "./study.js";
 
 const { values } = parseArgs({ options: {
   task: { type: "string", multiple: true }, repeat: { type: "string" },
   jobs: { type: "string", default: "3" }, run: { type: "string", multiple: true }, csv: { type: "boolean" },
+  "audit-controls": { type: "boolean" },
   report: { type: "boolean" }, list: { type: "boolean" },
 }});
 if (values.list) {
   console.log(Object.keys(deadlines).join("\n"));
   process.exit(0);
 }
+if (values["audit-controls"] && (!values.report || values.csv))
+  throw new Error("Use --audit-controls with --report and without --csv.");
 if (values.report && (!values.run || values.task || values.repeat))
   throw new Error("Use --report --run NAME to read the saved plan.");
 const names = values.run ?? [new Date().toISOString().replace(/[:.]/g, "-")];
@@ -73,9 +77,9 @@ if (!values.report) {
 
 // Pool disjoint task sets only. Never silently substitute a repeat from a
 // different run or combine different judge versions and execution policies.
+const sources = new Map<string, string>(config.tasks.map((task: string) => [task, dir]));
 const rows = trials.flatMap(t => readTrial(dir, t) ?? []);
 let planned = trials.length;
-const seen = new Set(config.tasks);
 for (const other of names.slice(1)) {
   const root = join("bench-results/strands", other);
   const next = JSON.parse(readFileSync(join(root, "plan.json"), "utf8"));
@@ -84,15 +88,39 @@ for (const other of names.slice(1)) {
       throw new Error("Incompatible study setting: " + field);
   }
   for (const task of next.tasks) {
-    if (seen.has(task)) throw new Error("Repeated task across runs: " + task);
-    seen.add(task);
+    if (sources.has(task)) throw new Error("Repeated task across runs: " + task);
+    sources.set(task, root);
   }
   const batch = plan(next.tasks, next.repeat);
   planned += batch.length;
   rows.push(...batch.flatMap(t => readTrial(root, t) ?? []));
 }
 const report = analyze(rows);
-if (values.csv) console.log(csv(report.trials));
+if (values["audit-controls"]) {
+  // Reuse the historical replay rules. A diagnostic flag on an untreated
+  // trajectory cannot tell us how that trajectory would have responded.
+  const audit = [];
+  for (const row of report.trials) {
+    if (row.arm !== "control") continue;
+    const path = join(sources.get(row.task)!, `control-${row.task}-${row.round}.events`);
+    const events = readFileSync(path, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line));
+    const scores: { step: number; score: number }[] = [];
+    for (const { step, state, hasResults } of windows(row.task, events)) {
+      if (!hasResults) continue;
+      const { score } = await decide("strands-decider", state);
+      scores.push({ step, score });
+    }
+    const first = (limit: number) => scores.find(s => s.score >= limit)?.step;
+    audit.push({
+      task: row.task, round: row.round, included: row.included, score: row.score,
+      windows: scores.length, peak: scores.length ? Math.max(...scores.map(s => s.score)) : null,
+      strictStep: first(config.thresholds.strict), sensitiveStep: first(config.thresholds.sensitive),
+    });
+  }
+  if (audit.some(r => r.windows) && (await resident("strands-decider")).digest !== config.judge)
+    throw new Error("Installed judge differs from the live experiment.");
+  console.log(csv(audit));
+} else if (values.csv) console.log(csv(report.trials));
 else {
   console.table(report.summary);
   console.log("Finished", rows.length, "of", planned, "known USD", rows.reduce((n, r) => n + r.knownUsd, 0).toFixed(5));
