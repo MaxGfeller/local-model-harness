@@ -76,7 +76,7 @@ See the [hypotheses, trial data and decisions](bench/experiments/README.md). The
 
 Run `pnpm benchmark:budgets` for a [four-way response budget comparison](bench/README.md#compare-response-budgets) with loop detection. The default run uses 16 paid trials. The interactive terminal also warns when it sees repeating output or identical cycles of tool actions and results. Press Esc to stop a turn.
 
-Run `pnpm benchmark:decisions --fixtures` to [evaluate local stall detection](bench/README.md#evaluate-local-decision-models) with Ollama. Use `--alongside` to measure the effect on local Glimmer throughput.
+Run `pnpm benchmark:decisions --fixtures` to [evaluate local stall detection](bench/README.md#evaluate-local-decision-models) with Ollama. Use `--alongside` to measure the effect on local Glimmer throughput. See the [three-model results](bench/experiments/decisions.md).
 
 ## Compare harnesses on Terminal-Bench 2.0
 
