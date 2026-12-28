@@ -15,6 +15,45 @@ pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 
 `--list` and `--help` work offline. For public suites, `--list` prints the versioned registry ID. **Omitting `--task` runs the entire selected suite**. Add repeated `--task` flags to select a subset and `--repeat 3` for three fresh attempts per task. Harbor runs one trial at a time. `--oracle` runs task authors' reference solutions without model calls where provided.
 
+## Compare response budgets
+
+`pnpm benchmark:budgets` uses paid Muse Glimmer 1.5 inference through OpenRouter and four Terminal-Bench 2.0 tasks. A single round starts 16 fresh Harbor containers over the course of the run, two at a time by default. Use a unique run name. Listing tasks and rebuilding an existing report are offline operations.
+
+```sh
+pnpm benchmark:budgets --list
+pnpm benchmark:budgets --task write-compressor --run smoke
+pnpm benchmark:budgets --run study --repeat 2 --jobs 4
+pnpm benchmark:budgets --report --run study
+```
+
+Each selected task gets all four policies on every repeat. The order rotates across tasks and rounds. The sample deliberately includes three tasks with prior cutoffs and one short control. It measures response limits on challenging examples and cannot estimate the overall Terminal-Bench solve rate.
+
+| Task | What the grader checks |
+| --- | --- |
+| write-compressor | Produce a file of at most 2,500 bytes that decompresses exactly |
+| polyglot-rust-c | Compute Fibonacci numbers with the same file compiled as Rust and C++ |
+| regex-chess | Generate legal moves using regex substitutions under a size constraint |
+| cancel-async-tasks | Respect concurrency limits and propagate cancellation correctly |
+
+| Policy | Outbound generation limit |
+| --- | --- |
+| fixed | 4,096 tokens per call |
+| elastic | 4,096, then 8,192 for remaining calls after a length stop |
+| high | 16,384 tokens per call |
+| provider | Omit `max_tokens` and let the endpoint decide |
+
+The gateway pins Inworld, low reasoning effort and 500 requests. All four use the same careful prompt, Bash tool, timeout handling and cutoff reminders. Up to three continuations share the original step budget. After the first continuation a tool must return before another recovery. Every attempt has 450 agent seconds, including Bash and model calls. Verifiers keep their original timeouts. This shorter schedule differs from the standard suite. Concurrent jobs can compete for CPU and network bandwidth.
+
+Read `bench-results/budgets/<run>/report.json` for individual outcomes, test counts, usage and loop alerts. Check the `.jsonl` records for actual limits. A null limit means omission. The provider can still apply its own ceiling. The output count includes reasoning tokens. Keep raw logs private.
+
+- `scored` counts task-round pairs with a score from every policy at the same task checksum. Wins and losses are relative to fixed 4,096. `cutoffs` counts responses ending in length. A cutoff can be followed by a passing solution.
+- `measured` further requires complete usage across all four trials. Compare those token, agent time and dollar totals together. `knownUsd` includes reported charges from partly metered trials. Missing costs stay unknown.
+- `loops` counts trials with an alert and `loopPasses` counts flagged trials that still passed. The observer never changes a prompt or stops a benchmark.
+
+### Loop warnings
+
+The terminal shows a warning with an Esc shortcut when it detects repetition. The observer checks reasoning and visible text independently within each model step. Every 64 UTF-16 code units it checks for an exactly periodic suffix of at least 512 units with at least four repeats and a period of at most 384. Across steps it tracks four identical cycles of one to three tool calls, including their results. Changes in output reset that pattern. A warning can be legitimate polling or repeated structured output. Paraphrases and slightly changing commands can evade detection. Alerts store only a category, step and timestamp.
+
 ## Local terminal tasks
 
 `pnpm benchmark` defaults to `--suite projects`. Each task starts with a small JavaScript project. The model receives all requirements in one request, gets a terminal and can write and run its own tests. Only the final state is graded. [export-projects.ts](export-projects.ts) combines the prompts in [projects/](projects/) and [marathon.ts](marathon.ts) with a shared instruction to keep the synchronous API, use only Node built-ins and test the implementation. Read the exact generated prompts in `bench-results/export-*/projects/<task>/instruction.md`.
