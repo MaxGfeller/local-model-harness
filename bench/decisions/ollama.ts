@@ -1,7 +1,7 @@
 export const judges = ["laya", "strands-decider", "pplx-decider-flash"];
 export const glimmer = "muse-glimmer-1.5";
 
-export async function request(path: string, body?: object) {
+export async function send(path: string, body?: object) {
   const response = await fetch("http://127.0.0.1:11434" + path, {
     method: body ? "POST" : "GET",
     headers: { "content-type": "application/json" },
@@ -9,7 +9,11 @@ export async function request(path: string, body?: object) {
     signal: AbortSignal.timeout(120_000),
   });
   if (!response.ok) throw new Error(`Ollama ${path} ${response.status}: ${(await response.text()).slice(0, 200)}`);
-  return response.json();
+  return response;
+}
+
+export async function request(path: string, body?: object) {
+  return (await send(path, body)).json();
 }
 
 export const questions = {
@@ -23,9 +27,12 @@ export const questions = {
   },
 };
 
-export async function decide(model: string, state: string) {
+export async function decide(model: string, state: string, reverse = false) {
+  const { instructions, type, criteria } = questions.progress;
+  const { stalled, moving } = criteria;
+  const prompt = reverse ? { progress: { type, instructions, criteria: { moving, stalled } } } : questions;
   const start = performance.now();
-  const result = await request("/v1/systemone", { model, state, questions });
+  const result = await request("/v1/systemone", { model, state, questions: prompt });
   const ms = performance.now() - start;
   const score = result.answers?.progress?.probabilities?.stalled;
   const tokens = result.usage?.input_tokens;

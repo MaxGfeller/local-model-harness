@@ -70,3 +70,16 @@ test("each synthetic stall has a matched progress control", () => {
     assert.equal(a.state.split("\n").length, 6);
   }
 });
+
+test("ranking gives ties half credit and reversal checks the same threshold", () => {
+  const rows = [0.8, 0.8, 0.3].map((score, i) => ({
+    id: String(i), step: 0, expected: i === 0, score, reversed: 0.9, ms: 20, tokens: 200,
+  }));
+  const report = summarize({
+    rows, trials: [], model: "test", firstMs: 0,
+    loaded: { size: 1, size_vram: 1, digest: "fake", context_length: 512 },
+  }, 0.8);
+  assert.equal(report.fixtures.auc, 0.75);
+  assert.equal(report.orderFlips, 1);
+  assert.equal(report.fixtures.falseAlerts, 1);
+});
