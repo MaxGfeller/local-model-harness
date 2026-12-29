@@ -116,3 +116,11 @@ test("cutoff policies skip completed attempts and unrelated stops", async () => 
   assert.ok(guided.reminder!.endsWith(fixed.reminder!));
   assert.match((await planReview("salvage", cut, 8, answer("restart"))).reminder!, /smallest missing/);
 });
+
+test("the hard suite pairs exactly four distinct tasks independently of the original eight", () => {
+  const four = trials(false).slice(0,4);
+  assert.equal(reviewRows("1", "weak", four, four, 4).length,4);
+  assert.throws(() => reviewRows("1","weak",four,four), /eight|8/);
+  const repeated = [...four.slice(1),four[1]!];
+  assert.throws(() => reviewRows("1","weak",repeated,repeated,4), /unique/);
+});

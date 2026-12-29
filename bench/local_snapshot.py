@@ -1,4 +1,4 @@
-"""Paired reviews of this repo's eight isolated /app projects only."""
+"""Paired reviews of this repo's isolated /app projects only."""
 
 import base64
 import json

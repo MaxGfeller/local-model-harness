@@ -9,6 +9,7 @@ import { defaultModel, parseProvider, openRouterKey, outputLimit } from "../src/
 export const datasets = new Map([
   ["projects", "projects"],
   ["terminal", "bench/tasks"],
+  ["hard", "bench/hard"],
   ["terminal-bench", "terminal-bench@2.0"],
   ["swebench", "swebench-verified@1.0"],
   ["swebench-pro", "swebenchpro@1.0"],
@@ -39,7 +40,7 @@ interface LocalStudy {
 }
 
 export async function runHarbor(dataset: string, options: Options, samples: number, study?: LocalStudy) {
-  if (study && (dataset !== "projects" || samples !== 1 || options.oracle || options.task)) {
+  if (study && ((dataset !== "projects" && dataset !== "bench/hard") || samples !== 1 || options.oracle || options.task)) {
     throw new Error("Paired reviews require one run of each local task.");
   }
   if (options.compare || options.resume || options.timeout) {
@@ -60,7 +61,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
   const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
     encoding: "utf8",
   }).trim();
-  const local = dataset === "bench/tasks" || dataset === "projects";
+  const local = dataset === "bench/tasks" || dataset === "projects" || dataset === "bench/hard";
   if (dataset === "projects") {
     await mkdir("bench-results", { recursive: true });
     const parent = await mkdtemp("bench-results/export-");

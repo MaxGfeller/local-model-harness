@@ -1,10 +1,10 @@
 import { compareJobs, type Trial } from "../harbor-report.js";
 import type { Review } from "./review.js";
 
-export function reviewRows(round: string, policy: string, before: Trial[], after: Trial[]) {
+export function reviewRows(round: string, policy: string, before: Trial[], after: Trial[], expectedTasks = 8) {
   compareJobs(before, after);
-  if (new Set(before.map(t => t.task_name)).size !== 8 || before.length !== 8)
-    throw new Error("Expected eight unique tasks.");
+  if (new Set(before.map(t => t.task_name)).size !== expectedTasks || before.length !== expectedTasks)
+    throw new Error(`Expected ${expectedTasks} unique tasks.`);
   return before.map(b => {
     const a = after.find(t => t.task_name === b.task_name)!;
     const source = b.agent_result.metadata;

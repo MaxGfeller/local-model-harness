@@ -47,6 +47,7 @@ async function main() {
   --suite projects          Six single-request Harbor tasks (default)
   --suite full|quick|long|marathon   Original file-only benchmarks
   --suite terminal          Local Docker tasks using Harbor
+  --suite hard              Four longer, multi-file Harbor projects
   --suite terminal-bench    Terminal-Bench 2.0 via Harbor
   --suite swebench|aider    SWE-bench Verified or Aider Polyglot via Harbor
   --suite swebench-pro|swebench-multilingual   Additional Harbor repository tasks
@@ -72,7 +73,7 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
     if (values.list) {
       if (dataset === "projects")
         return console.log([...projects.map((p) => p.name), "warehouse"].join("\n"));
-      if (dataset === "bench/tasks") return console.log((await readdir(dataset)).join("\n"));
+      if (dataset === "bench/tasks" || dataset === "bench/hard") return console.log((await readdir(dataset)).join("\n"));
       return console.log(dataset);
     }
     return runHarbor(dataset, values, positive(values.repeat));
