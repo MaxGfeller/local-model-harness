@@ -30,7 +30,7 @@ const root = "bench-results/local-study";
 const rounds = values.round ?? [];
 const selected = values.policy ?? policies;
 if (!rounds.length || rounds.some(n => !/^[1-9]\d*$/.test(n))) throw new Error("Use --round N (positive integer).");
-if (selected.some(p => !policies.some(known => p === known))) throw new Error("Unknown review policy.");
+if (selected.some(p => ![...policies, ...rescuePolicies].some(known => p === known))) throw new Error("Unknown review policy.");
 
 if (new Set(rounds).size !== rounds.length || new Set(selected).size !== selected.length)
   throw new Error("Each round and policy should appear only once.");
