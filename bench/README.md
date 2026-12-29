@@ -9,11 +9,45 @@ pnpm benchmark --list
 pnpm benchmark --oracle
 pnpm benchmark
 pnpm benchmark --task warehouse --provider ollama
+pnpm benchmark --suite repos --list
 pnpm benchmark --suite terminal
 pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 ```
 
-`--list` and `--help` work offline. For public suites, `--list` prints the versioned registry ID. **Omitting `--task` runs the entire selected suite**. Add repeated `--task` flags to select a subset and `--repeat 3` for three fresh attempts per task. Harbor runs one trial at a time. `--oracle` runs task authors' reference solutions without model calls where provided.
+`--list` and `--help` work offline. For public suites, `--list` prints the versioned registry ID. **Omitting `--task` runs the entire selected suite**. Add repeated `--task` flags to select a subset and `--repeat 3` for three fresh attempts per task. Harbor runs one trial at a time by default. Use `--workers 4` for four concurrent trials. `--oracle` runs task authors' reference solutions without model calls where provided.
+
+## Repository changes
+
+`--suite repos` runs eight modifications to existing public packages. The [manifest](repos/tasks.json) fixes the repository, upstream revision, task request, submitted source paths and test modules. Each link below opens the upstream change **including its solution**. Keep those links out of the agent prompt.
+
+| Cohort | Task | Requested change |
+| --- | --- | --- |
+| development | [click](https://github.com/pallets/click/compare/06b2a678741131fd577ce170e23e5ca0aeba0309...9f0bcdf0d868edfc71435cd0aac2dcc08cf94828) | Expose a display spec for parameters and migrate deprecations without breaking subclasses. |
+| development | [attrs](https://github.com/python-attrs/attrs/compare/71bcb936281a8649cc2fd29caa3c89bd5666af77...bc28ba9b990378ae74de9243aba5adcad562f9f7) | Add a keyword-only marker that works with annotations, inheritance and field transformations. |
+| development | [boltons](https://github.com/mahmoud/boltons/compare/961dcff3f42e73b245aef65e377fe82763b257bb...4e5faa3d7e4008d89e0d8bf1ea87b6d9a061a16d) | Repair writes, rollover and multibyte seeks in spooled I/O. |
+| development | [more-itertools](https://github.com/more-itertools/more-itertools/compare/9210d54527ddfa63ebe75cd5b5daa0201902c674...18c57c720fc5a7672439ea45a5393a8c1ff40d1e) | Add running extrema and immutable statistics with sliding windows. |
+| holdout | [packaging](https://github.com/pypa/packaging/compare/46167dcdb1c8ae42c2dd72d3fdb91564be65a0db...0efe21aa398df645c259ee31e54a8a4400b1fc6b) | Preserve structured diagnostics for invalid markers and requirements, including through pickle. |
+| holdout | [dateutil](https://github.com/dateutil/dateutil/compare/bd5fd88b0b0255dd364b57af58acf89389c6c69d...21b6862a1e5674ac98695cb35afa5dd8ab6711c1) | Support copying and serializing cached recurrence rules and sets. |
+| holdout | [rich](https://github.com/Textualize/rich/compare/1d402e0c59f8765e420a5a4440eb2fca7465d1ae...31930ddc842d9e1cd224327d5f6c22eff4a87f82) | Correct display width for control characters and zero-width joiners. |
+| holdout | [commander](https://github.com/tj/commander.js/compare/00af6030686912a9101f18974d7d0189c42e2f3e...c324ea3d70e00d8cff6d14edde4366af1ed3b7c3) | Group options and subcommands in generated CLI help, including implicit help and sorting. |
+
+```sh
+pnpm benchmark --suite repos --list
+pnpm benchmark --suite repos --oracle --workers 4
+pnpm benchmark --suite repos --cohort development --profile split --repeat 2 --workers 4
+pnpm benchmark --suite repos --cohort development --profile thorough --repeat 2 --workers 4
+pnpm benchmark --suite repos --cohort holdout --profile split --repeat 2 --workers 4
+pnpm benchmark --suite repos --task commander --profile thorough
+```
+
+Without a cohort or task filter the runner selects all eight repositories. To compare profiles, use the same filters and repetition count and run `pnpm benchmark:report` on the job directories. Model calls are paid by default. Listing and oracle runs do not use a model. Use development results to choose any new policy before viewing the holdout. After using a holdout to make decisions, reserve new projects for subsequent confirmation.
+
+### What runs inside a trial
+
+1. Git fetches each pinned change and its parent into an ignored bare cache in `bench-results/upstream`. Rich spans three commits including an upstream test correction. First use requires Git, GitHub, base images and dependency downloads. The Python image uses Linux amd64 and may require emulation on Apple Silicon.
+2. The [exporter](repos/export.ts) writes standalone Harbor tasks below `bench-results/repositories-*`. The agent gets an offline snapshot of the starting project in `/app`, including its public tests. There is no Git history. The generated `instruction.md` adds the submitted paths and public test command to the request. No upstream solution or changed tests are in the image.
+3. When the agent exits, the verifier copies only the submitted implementation directories into a fresh project with the later upstream tests. It runs the selected pytest or Jest modules. Their exit status determines the binary score. This checks relevant tests and regressions, without grading documentation, typing or the entire upstream CI suite. The oracle substitutes upstream implementation directories.
+4. The task limit is 900 seconds, one CPU and 1.5 GiB of memory. The verifier has 120 seconds, with a 105-second test timeout. Automatic trial retries are disabled. Look for `agent/actions.events`, `agent/metrics.json` and `verifier/test-stdout.txt` under each trial in `bench-results/harbor`. Traces can contain code and command output. Keep them private.
 
 ## Hard coding projects
 
