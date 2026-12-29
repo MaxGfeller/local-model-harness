@@ -1,4 +1,4 @@
-import { splitReminder as split } from "../../src/verification.js";
+import { auditReminder, splitReminder as split } from "../../src/verification.js";
 import { request } from "./ollama.js";
 import { excerpt } from "../../src/progress.js";
 import type { ModelMessage } from "ai";
@@ -99,14 +99,6 @@ const instruction = (strategy: string) =>
 
 // Matched arms share a checklist. The independent reviewer sees only the
 // original request and the saved project, without earlier conclusions.
-export const auditReminder = [
-  "Audit the saved solution against the original request and any referenced specifications.",
-  "Read the implementation. Look for assumptions about valid inputs at representation boundaries.",
-  "Consider unusual but legal names, inherited properties, byte vs character offsets, split input, ordering and transitive effects where applicable.",
-  "Use the actual interfaces to run discriminating assertions. Test at least two different risks.",
-  "Fix only demonstrated defects. Re-run checks, then summarize briefly.",
-].join(" ");
-
 export async function planReview(policy: string, snapshot: Snapshot, steps: number, ask = request): Promise<Review> {
   if (policy === "control" || steps < 2) return { policy };
   if (policy === "split" || policy === "salvage") {

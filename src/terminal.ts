@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { AISDKError } from "ai";
 import type { ToolCallInfo } from "@openharness/core";
-import { recoversCutoff, settings, type Profile } from "./profile.js";
+import { recoversCutoff, settings, splitsWrites, type Profile } from "./profile.js";
 import { projectContext, withContext } from "./context.js";
 import { workspaceSource } from "./workspace.js";
 import { Evidence, sendTurn } from "./verification.js";
@@ -120,7 +120,9 @@ export function startTerminal(
         if (controller.signal.aborted) continue;
         if (evidence.continuations > announcedFollowUp) {
           announcedFollowUp = evidence.continuations;
-          if (variant === "split" && announcedFollowUp === 2) {
+          if (evidence.auditing) {
+            transcript.notice("Checking the saved solution against the request…");
+          } else if (splitsWrites(variant) && announcedFollowUp === 2) {
             transcript.notice("Output limit reached twice. Trying smaller writes for up to 8 more steps.");
           } else {
             transcript.notice(recoversCutoff(variant) ? "Output limit reached. Resuming…" : "Checking final changes…");

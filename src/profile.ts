@@ -20,6 +20,9 @@ export const settings = {
   targets: { tools: "standard", prompt: "standard", preload: false },
   crosscheck: { tools: "standard", prompt: "crosscheck", preload: false },
   literal: { tools: "standard", prompt: "literal", preload: false },
+  audit: { tools: "standard", prompt: "standard", preload: false },
+  thorough: { tools: "standard", prompt: "precision", preload: false },
+  precision: { tools: "standard", prompt: "precision", preload: false },
   split: { tools: "standard", prompt: "standard", preload: false },
   recover: { tools: "standard", prompt: "standard", preload: false },
 } as const;
@@ -27,9 +30,17 @@ export const settings = {
 export type Profile = keyof typeof settings;
 export const profiles = Object.keys(settings) as Profile[];
 
+export function auditsChanges(variant: Profile) {
+  return variant === "audit" || variant === "thorough";
+}
+
+export function splitsWrites(variant: Profile) {
+  return variant === "split" || variant === "precision" || auditsChanges(variant);
+}
+
 export function recoversCutoff(variant: Profile) {
-  const recoverable: Profile[] = ["bounded", "progress", "recover", "split", "targets", "crosscheck", "literal", "consumer", "lean", "careful", "elastic"];
-  return recoverable.includes(variant);
+  const recoverable: Profile[] = ["bounded", "progress", "recover", "targets", "crosscheck", "literal", "consumer", "lean", "careful", "elastic"];
+  return splitsWrites(variant) || recoverable.includes(variant);
 }
 
 export const defaultProfile: Profile = "split";

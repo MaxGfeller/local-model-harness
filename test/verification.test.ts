@@ -316,3 +316,55 @@ test("split only diverges on a second truncation and shares the remaining budget
     if (continuations === 2) assert.match(JSON.stringify(model.doStreamCalls.at(-1)?.prompt), /under 500 tokens/);
   }
 });
+
+test("audit checks saved work once, within the original step budget", async () => {
+  for (const { script, budget, auditAt, calls } of [
+    { script: [""], budget: 500, auditAt: null, calls: 1 },
+    { script: ["bash", ""], budget: 3, auditAt: null, calls: 2 },
+    { script: ["bash", "", "bash", ""], budget: 4, auditAt: 2, calls: 4 },
+    { script: ["bash", "length", "", "length"], budget: 500, auditAt: 3, calls: 4 },
+    { script: ["bash", "length", "length", ""], budget: 500, auditAt: null, calls: 4 },
+    { script: ["bash", "", ...Array(9).fill("bash")], budget: 500, auditAt: 2, calls: 10 },
+  ]) {
+    const model = scripted(script);
+    const run = async () => ({ exitCode: 0, stdout: "saved", stderr: "" });
+    const session = createTerminalSession(model, run, budget, "audit");
+    assert.equal(session.agent.systemPrompt, createTerminalSession(model, run, budget, "split").agent.systemPrompt);
+    const evidence = new Evidence();
+    const steps = [];
+    let completions = 0;
+    for await (const event of sendTurn(session, "Implement it", evidence, undefined, "audit")) {
+      if (event.type === "error") throw event.error;
+      if (event.type === "step.start") steps.push(event.stepNumber);
+      if (event.type === "done") {
+        completions++;
+        assert.equal(event.totalUsage.outputTokens, calls);
+      }
+    }
+    assert.equal(completions, 1);
+    assert.deepEqual(steps, Array.from({ length: calls }, (_, i) => i + 1));
+    assert.equal(evidence.auditing, auditAt !== null);
+    const prompts = model.doStreamCalls.map(call => JSON.stringify(call.prompt));
+    assert.equal(prompts.findIndex(p => p.includes("Audit the saved solution")), auditAt ?? -1);
+    if (auditAt !== null) assert.match(prompts[auditAt]!, /Implement it.*saved.*Test at least two/);
+  }
+});
+
+test("audit respects denial and cancellation before sending a second request", async () => {
+  for (const cancel of [false, true]) {
+    const model = scripted(["bash", ""]);
+    const abort = new AbortController();
+    const session = createTerminalSession(model, async () => {
+      if (!cancel) throw new Error("ToolDeniedError: denied");
+      return { exitCode: 0, stdout: "saved", stderr: "" };
+    }, 500, "audit");
+    const evidence = new Evidence();
+    for await (const event of sendTurn(session, "Fix", evidence, abort.signal, "audit")) {
+      if (event.type === "error") throw event.error;
+      if (cancel && event.type === "step.done" && event.stepNumber === 2) abort.abort();
+    }
+    assert.equal(evidence.declined, !cancel);
+    assert.equal(evidence.auditing, false);
+    assert.equal(model.doStreamCalls.length, 2);
+  }
+});

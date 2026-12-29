@@ -1,5 +1,5 @@
 import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
-import { profile, recoversCutoff, type Profile } from "./profile.js";
+import { auditsChanges, profile, recoversCutoff, splitsWrites, type Profile } from "./profile.js";
 import { bashTool, type RunCommand } from "./bash.js";
 
 export function verificationTool(run: RunCommand) {
@@ -20,6 +20,7 @@ export class Evidence {
   get reminded() { return this.continuations > 0; }
   worked = false;
   declined = false;
+  auditing = false;
 
   observe(event: SessionEvent) {
     if (event.type === "tool.error" && event.error.includes("ToolDeniedError")) this.declined = true;
@@ -49,6 +50,14 @@ function combinedUsage(first: TokenUsage, second: TokenUsage): TokenUsage {
   };
 }
 
+export const auditReminder = [
+  "Audit the saved solution against the original request and any referenced specifications.",
+  "Read the implementation. Look for assumptions about valid inputs at representation boundaries.",
+  "Consider unusual but legal names, inherited properties, byte vs character offsets, split input, ordering and transitive effects where applicable.",
+  "Use the actual interfaces to run discriminating assertions. Test at least two different risks.",
+  "Fix only demonstrated defects. Re-run checks, then summarize briefly.",
+].join(" ");
+
 export const splitReminder =
   "Two replies were cut off. Use the next tool call to save ONE small self-contained part now. " +
   "Keep every command under 500 tokens. Build up the solution across commands, then test and finish briefly.";
@@ -59,11 +68,17 @@ function continuation(
   variant: Profile, evidence: Evidence, result: string, reason: string | undefined,
   toolReturned: boolean, remaining: number, hasVerify: boolean,
 ) {
+  // An audit is terminal. Repeated cutoffs retain the smaller-write cap.
+  if (evidence.auditing) return;
+  if (auditsChanges(variant) && evidence.worked && result === "complete" && evidence.continuations < 2) {
+    evidence.auditing = true;
+    return { maxSteps: Math.min(remaining, 8), reminder: auditReminder };
+  }
   const first = !evidence.reminded;
   if (recoversCutoff(variant) && result === "stopped" && reason === "length") {
     // A truncated tool request may never execute. Earlier work in this
     // turn suffices, but a chat-only answer should not trigger a write.
-    if (variant === "split" && evidence.worked && evidence.continuations === 1) {
+    if (splitsWrites(variant) && evidence.worked && evidence.continuations === 1) {
       return { maxSteps: Math.min(remaining, 8), reminder: splitReminder };
     }
     if (!first && (!["progress", "careful", "elastic", "bounded"].includes(variant) || !toolReturned || evidence.continuations >= 3)) return;

@@ -96,6 +96,12 @@ const contractInstructions = [
 
 const prompts = {
   standard: "",
+  precision:
+    "Read referenced specifications. Save large changes in small, complete parts. " +
+    "Check assumptions at representation boundaries. Treat user-defined names as data, " +
+    "including inherited property names. Distinguish byte offsets from character indices. " +
+    "Test split input, exact ordering and transitive effects when applicable. " +
+    "Run assertions against the saved implementation before finishing.",
   careful:
     "Check saved files against exact format and command requirements, including punctuation. " +
     "Keep temporary test artifacts outside the deliverables. For services and installed software, " +
