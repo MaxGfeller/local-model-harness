@@ -38,7 +38,14 @@ The worker saves the final `/app` tree and conversation without reasoning before
 | `route` | Ask Strands to choose a grammar, differential, sequence or integration check. |
 | `tuned` | Use the same question as `weak` and review at a score of 0.30 or above. |
 
-By default the runner captures and runs all policies. Specify one or more `--policy` flags to run missing policies against an existing capture, or to select reports. Replays use the original response limit. The report checks task checksums, model, route, limits and unchanged scores for skipped reviews. Compare `initial` and `final` for each pair. Add `extraOutput`, `extraUncached`, `extraUsd` and `extraMs` to the original counters for that policy. Judge latency is included in `extraMs`. A blank usage counter is unknown. Count the shared original only once when totaling the experiment bill.
+By default the runner captures and runs the five policies above. Specify one or more `--policy` flags to run missing policies against an existing capture, or to select reports. Replays use the original response limit. The report checks task checksums, model, route, limits and unchanged scores for skipped reviews. Compare `initial` and `final` for each pair. Add `extraOutput`, `extraUncached`, `extraUsd` and `extraMs` to the original counters for that policy. Judge latency is included in `extraMs`. A blank usage counter is unknown. Count the shared original only once when totaling the experiment bill.
+
+Two optional recovery policies run only after the original worker stopped on a second output cutoff. Both request smaller writes. The `salvage` policy also asks Strands whether the commands show any saved progress and chooses a restart or resume instruction. All other tasks are regraded unchanged.
+
+```sh
+pnpm benchmark:review --round 103 --policy split --policy salvage
+pnpm benchmark:review --summary --round 103 --policy split --policy salvage
+```
 
 **Keep the raw artifacts private.** The ignored `bench-results/local-study` folder includes source archives, tool inputs and outputs, user requests and model answers. Only restore trusted local study checkpoints. This runner requires the local Node task layout and does not run public benchmarks.
 

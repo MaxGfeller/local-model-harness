@@ -5,7 +5,7 @@ import { runHarbor } from "../harbor.js";
 import { loadJob } from "../harbor-report.js";
 import { csv } from "./export.js";
 import { reviewRows, summary } from "./review-report.js";
-import { policies } from "./review.js";
+import { policies, rescuePolicies } from "./review.js";
 
 const { values } = parseArgs({ options: {
   round: { type: "string", multiple: true },
@@ -20,6 +20,7 @@ if (values.help) {
   Capture all eight local tasks and regrade each restored workspace.
   Defaults to control, always, weak, route and tuned. OpenRouter calls are paid.
   --policy NAME   Run only named reviews on existing captures (repeatable)
+  --policy split|salvage  Compare fixed and Strands recovery after two cutoffs
   --summary       Summarize saved trials by limit and policy without model calls
   --report        Print CSV of paired trials without model calls`);
   process.exit(0);

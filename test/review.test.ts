@@ -100,3 +100,19 @@ test("skipping a restored solution cannot silently change its score or spend tok
   after[0]!.agent_result.metadata.calls = 1;
   assert.throws(() => reviewRows("1", "weak", trials(false), after), /call count/);
 });
+
+test("cutoff policies skip completed attempts and unrelated stops", async () => {
+  const unexpected = async () => { throw new Error("unexpected call"); };
+  const stopped = { ...snapshot, result: "stopped" };
+  for (const policy of ["split", "salvage"]) {
+    assert.equal((await planReview(policy, snapshot, 8, unexpected)).reminder, undefined);
+    assert.equal((await planReview(policy, stopped, 8, unexpected)).reminder, undefined);
+  }
+  const cut = { ...stopped, repeatedCutoff: true };
+  const fixed = await planReview("split", cut, 8, unexpected);
+  assert.match(fixed.reminder!, /under 500 tokens/);
+  const guided = await planReview("salvage", cut, 8, answer("resume"));
+  assert.match(guided.reminder!, /Keep saved work/);
+  assert.ok(guided.reminder!.endsWith(fixed.reminder!));
+  assert.match((await planReview("salvage", cut, 8, answer("restart"))).reminder!, /smallest missing/);
+});
