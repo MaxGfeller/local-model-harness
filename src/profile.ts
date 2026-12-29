@@ -20,6 +20,7 @@ export const settings = {
   targets: { tools: "standard", prompt: "standard", preload: false },
   crosscheck: { tools: "standard", prompt: "crosscheck", preload: false },
   literal: { tools: "standard", prompt: "literal", preload: false },
+  lifecycle: { tools: "standard", prompt: "lifecycle", preload: false },
   matrix: { tools: "standard", prompt: "matrix", preload: false },
   examples: { tools: "standard", prompt: "examples", preload: false },
   compat: { tools: "standard", prompt: "compat", preload: false },
@@ -39,7 +40,7 @@ export function auditsChanges(variant: Profile) {
 }
 
 export function splitsWrites(variant: Profile) {
-  const singlePass: Profile[] = ["split", "precision", "compat", "examples", "matrix"];
+  const singlePass: Profile[] = ["split", "precision", "compat", "examples", "matrix", "lifecycle"];
   return singlePass.includes(variant) || auditsChanges(variant);
 }
 

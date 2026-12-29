@@ -94,14 +94,21 @@ const contractInstructions = [
   "Check the final artifacts against every explicit constraint. Report changes and test outcome in one sentence.",
 ].join(" ");
 
+const matrixInstructions =
+  "Translate the request into a small table of input and expected output pairs before implementing. " +
+  "Cover the initial state, partial inputs, transitions and final state. Combine different supported forms with each other. " +
+  "Check how the public API handles these cases, including inherited behavior and exact errors. " +
+  "Use a comparable standard library API as a reference when appropriate. " +
+  "Run assertions using the predicted outputs on the saved patch, then the relevant tests. Keep the response brief.";
+
 const prompts = {
   standard: "",
-  matrix:
-    "Translate the request into a small table of input and expected output pairs before implementing. " +
-    "Cover the initial state, partial inputs, transitions and final state. Combine different supported forms with each other. " +
-    "Check how the public API handles these cases, including inherited behavior and exact errors. " +
-    "Use a comparable standard library API as a reference when appropriate. " +
-    "Run assertions using the predicted outputs on the saved patch, then the relevant tests. Keep the response brief.",
+  matrix: matrixInstructions,
+  lifecycle:
+    matrixInstructions +
+    " Verify lifecycle behavior. Compare omitted defaults with explicitly selecting them, changing settings and restoring them. " +
+    "When objects are copied or rebuilt, check extension state including subclasses with different storage layouts. " +
+    "Use timeoutMs=5000 for small probes that could hang. Run the project tests separately with their normal timeout.",
   examples:
     "Before editing, use the request and neighboring APIs to predict concrete examples for the changed behavior. " +
     "Write small executable assertions outside the project and run them against the original first. " +
