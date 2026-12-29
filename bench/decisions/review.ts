@@ -14,7 +14,7 @@ export function loadSnapshot(path: string): Snapshot {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-export const policies = ["control", "always", "weak", "route"] as const;
+export const policies = ["control", "always", "weak", "route", "tuned"] as const;
 
 const strategies = {
   syntax: "Check the input grammar. Derive valid and invalid near-neighbors from the spec. Test empty, repeated or misplaced delimiters, ambiguous tokens and boundaries. Reject only what the spec excludes.",
@@ -79,8 +79,8 @@ const instruction = (strategy: string) =>
 export async function planReview(policy: string, snapshot: Snapshot, steps: number, ask = request): Promise<Review> {
   if (policy === "control" || snapshot.result !== "complete" || steps < 2) return { policy };
   if (policy === "always") return { policy, reminder: instruction(generic) };
-  if (policy !== "weak" && policy !== "route") throw new Error("Unknown review policy: " + policy);
-  const question = questions[policy];
+  if (policy !== "weak" && policy !== "tuned" && policy !== "route") throw new Error("Unknown review policy: " + policy);
+  const question = questions[policy === "tuned" ? "weak" : policy];
   const start = performance.now();
   const result = await ask("/v1/systemone", {
     model: "strands-decider", state: reviewState(snapshot), questions: { review: question },
@@ -89,9 +89,14 @@ export async function planReview(policy: string, snapshot: Snapshot, steps: numb
   if (!Object.hasOwn(question.criteria, choice) || !Number.isFinite(probabilities?.[choice])) {
     throw new Error("Invalid Strands review response");
   }
+  // Freeze the screening threshold for fresh rounds. "choice" remains the
+  // raw argmax, even when the operating point selects a different action.
+  if (policy === "tuned" && !Number.isFinite(probabilities.review))
+    throw new Error("Missing Strands review score");
+  const intervene = policy === "tuned" ? probabilities.review >= 0.30 : choice === "review";
   const reminder = policy === "route"
     ? instruction(strategies[choice as keyof typeof strategies])
-    : choice === "review" ? instruction(generic) : undefined;
+    : intervene ? instruction(generic) : undefined;
   return {
     policy, choice, probabilities, reminder,
     judgeMs: Math.round(performance.now() - start), judgeTokens: result.usage?.input_tokens,

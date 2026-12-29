@@ -51,3 +51,14 @@ test("routing selects a fixed verification method, rejecting unexpected judge te
   assert.match(routed.reminder!, /brute-force/);
   await assert.rejects(planReview("route", snapshot, 10, answer("arbitrary")), /Invalid Strands/);
 });
+
+test("tuned gate preserves the raw Strands verdict at the lower decision boundary", async () => {
+  const judge = (score: number) => async () => ({
+    answers: { review: { choice: "sufficient", probabilities: { review: score, sufficient: 1 - score } } },
+  });
+  assert.equal((await planReview("tuned", snapshot, 9, judge(0.299))).reminder, undefined);
+  const decision = await planReview("tuned", snapshot, 9, judge(0.30));
+  assert.equal(decision.choice, "sufficient");
+  assert.equal(decision.reminder, (await planReview("always", snapshot, 9)).reminder);
+  await assert.rejects(planReview("tuned", snapshot, 9, answer("sufficient")), /Missing/);
+});

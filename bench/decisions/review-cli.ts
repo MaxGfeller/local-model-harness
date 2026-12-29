@@ -16,7 +16,7 @@ const { values } = parseArgs({ options: {
 if (values.help) {
   console.log(`pnpm benchmark:review --round N [--round M ...] [--limit 4096]
   Capture all eight local tasks and regrade each restored workspace.
-  Defaults to control, always, weak and route. OpenRouter calls are paid.
+  Defaults to control, always, weak, route and tuned. OpenRouter calls are paid.
   --policy NAME   Run only named reviews on existing captures (repeatable)
   --report        Print CSV of paired trials without model calls`);
   process.exit(0);
@@ -48,7 +48,7 @@ function rows(round: string, policy: string, before: Trial[], after: Trial[]) {
       round, task: b.task_name, checksum: b.task_checksum, limit: source.maxOutputTokens,
       base: b.trial_name, initial: start, output: source.output, uncached: source.uncached,
       usd: source.usd, ms: source.elapsedMs, stops: source.lengthStops,
-      policy, trial: a.trial_name, choice: review.choice, probability: review.probabilities?.[review.choice!],
+      policy, trial: a.trial_name, choice: review.choice, probability: review.probabilities?.[review.choice!], reviewScore: review.probabilities?.review,
       judgeMs: review.judgeMs, judgeTokens: review.judgeTokens,
       reviewed: Number(!!review.reminder), final: end,
       extraOutput: delta.calls ? delta.output : 0, extraUncached: delta.calls ? delta.uncached : 0,
