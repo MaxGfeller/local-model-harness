@@ -1,3 +1,4 @@
+import { splitReminder as split } from "../../src/verification.js";
 import { request } from "./ollama.js";
 import { excerpt } from "../../src/progress.js";
 import type { ModelMessage } from "ai";
@@ -93,8 +94,6 @@ const generic = "Find a counterexample to an untested requirement, focusing on i
 const instruction = (strategy: string) =>
   "Do one independent verification pass. " + strategy +
   " Run executable assertions and inspect the result. Only change the solution for a demonstrated defect, then recheck. Keep the answer brief.";
-
-const split = "Two replies were cut off. Use the next tool call to save ONE small self-contained part now. Keep every command under 500 tokens. Build up the solution across commands, then test and finish briefly.";
 
 export async function planReview(policy: string, snapshot: Snapshot, steps: number, ask = request): Promise<Review> {
   if (policy === "control" || steps < 2) return { policy };

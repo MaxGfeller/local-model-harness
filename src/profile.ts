@@ -20,6 +20,7 @@ export const settings = {
   targets: { tools: "standard", prompt: "standard", preload: false },
   crosscheck: { tools: "standard", prompt: "crosscheck", preload: false },
   literal: { tools: "standard", prompt: "literal", preload: false },
+  split: { tools: "standard", prompt: "standard", preload: false },
   recover: { tools: "standard", prompt: "standard", preload: false },
 } as const;
 
@@ -27,11 +28,11 @@ export type Profile = keyof typeof settings;
 export const profiles = Object.keys(settings) as Profile[];
 
 export function recoversCutoff(variant: Profile) {
-  const recoverable: Profile[] = ["bounded", "progress", "recover", "targets", "crosscheck", "literal", "consumer", "lean", "careful", "elastic"];
+  const recoverable: Profile[] = ["bounded", "progress", "recover", "split", "targets", "crosscheck", "literal", "consumer", "lean", "careful", "elastic"];
   return recoverable.includes(variant);
 }
 
-export const defaultProfile: Profile = "recover";
+export const defaultProfile: Profile = "split";
 
 export function profile(value = process.env.HARNESS_PROFILE ?? defaultProfile): Profile {
   const selected = profiles.find((name) => name === value);

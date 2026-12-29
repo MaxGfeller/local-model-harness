@@ -140,12 +140,12 @@ test("declining a real OpenHarness approval suppresses recovery", async () => {
 });
 
 test("the default changes no initial tools or instructions in either environment", () => {
-  assert.equal(defaultProfile, "recover");
+  assert.equal(defaultProfile, "split");
   const model = scripted([]);
   const run = async () => ({ exitCode: 0, stdout: "", stderr: "" });
   for (const make of [
-    (variant: "recover" | "baseline" | "literal" | "consumer" | "crosscheck") => createTerminalSession(model, run, 500, variant),
-    (variant: "recover" | "baseline" | "literal" | "consumer" | "crosscheck") => createSession(".", model, () => false, 500, variant),
+    (variant: "split" | "recover" | "baseline" | "literal" | "consumer" | "crosscheck") => createTerminalSession(model, run, 500, variant),
+    (variant: "split" | "recover" | "baseline" | "literal" | "consumer" | "crosscheck") => createSession(".", model, () => false, 500, variant),
   ]) {
     const original = make("baseline").agent;
     const candidate: typeof original = make(defaultProfile).agent;
@@ -289,4 +289,30 @@ test("a failed local decision leaves Glimmer free to finish", async () => {
   assert.equal(decisions[0]?.score, null);
   assert.equal(base.doStreamCalls.length, 6);
   assert.ok(!JSON.stringify(base.doStreamCalls).includes(reminder));
+});
+
+test("split only diverges on a second truncation and shares the remaining budget", async () => {
+  for (const { script, budget, expectedCalls, continuations } of [
+    { script: ["length", ""], budget: 50, expectedCalls: 2, continuations: 1 },
+    { script: ["length", "length", ""], budget: 3, expectedCalls: 2, continuations: 1 },
+    { script: ["length", "length"], budget: 50, expectedCalls: 2, continuations: 1 },
+    { script: ["bash", "length", "length", "length"], budget: 50, expectedCalls: 4, continuations: 2 },
+    { script: ["bash", "length", "length", "bash", ""], budget: 5, expectedCalls: 5, continuations: 2 },
+    { script: ["length", "bash", "length", ...Array(9).fill("bash")], budget: 50, expectedCalls: 11, continuations: 2 },
+  ]) {
+    const model = scripted(script);
+    const run = async () => ({ exitCode: 0, stdout: "saved", stderr: "" });
+    const session = createTerminalSession(model, run, budget, "split");
+    const evidence = new Evidence();
+    const steps = [];
+    for await (const event of sendTurn(session, "Implement it", evidence, undefined, "split")) {
+      if (event.type === "error") throw event.error;
+      if (event.type === "step.start") steps.push(event.stepNumber);
+      if (event.type === "done") assert.equal(event.totalUsage.outputTokens, expectedCalls);
+    }
+    assert.equal(evidence.continuations, continuations);
+    assert.deepEqual(steps, Array.from({ length: expectedCalls }, (_, i) => i + 1));
+    assert.match(JSON.stringify(model.doStreamCalls[script.indexOf("length") + 1]?.prompt), /Implement it.*output limit/);
+    if (continuations === 2) assert.match(JSON.stringify(model.doStreamCalls.at(-1)?.prompt), /under 500 tokens/);
+  }
 });

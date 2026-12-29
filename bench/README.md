@@ -193,7 +193,8 @@ Use `--profile NAME` or `HARNESS_PROFILE` for Harbor and `pnpm start`. Each prof
 
 | Profile | Tools | Behavior |
 | --- | --- | --- |
-| `recover` (default) | Standard | After an explicit length stop, use the remaining steps for one continuation with shorter calls. |
+| `split` (default) | Standard | As in `recover`, with a final small-write attempt capped at eight remaining steps after a second explicit length stop in a turn with Bash or file changes. |
+| `recover` | Standard | After an explicit length stop, use the remaining steps for one continuation with shorter calls. |
 | `baseline` | Standard | Original control with no follow-up. |
 | `tools` | Project | Add typed file operations and literal search to Bash. |
 | `context` | Project | Include ranked project excerpts in the user message. |

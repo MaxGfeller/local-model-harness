@@ -49,7 +49,7 @@ Conversations live in memory. Each turn allows 500 model steps by default. One s
 
 ### Agent profiles
 
-The default `recover` profile resumes once if the provider explicitly reports an output cutoff. The model checks saved work and gets the remaining steps to finish with shorter calls. The harness never replays partial commands. A cancellation, denial or error suppresses the follow-up. Use `--profile baseline` to turn recovery off.
+The default `split` profile resumes when the provider reports an output cutoff. The first retry checks what was saved. If that retry also hits the output limit and the turn has used Bash or a file-changing tool, the harness asks for one small write at a time and allows up to eight remaining steps. The prompt suggests a 500-token command target. The harness never replays partial commands. A cancellation, denial or model error suppresses recovery. Use `--profile recover` for a single retry or `--profile baseline` to turn recovery off.
 
 ```sh
 pnpm start ~/projects/my-app --profile tools

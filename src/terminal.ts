@@ -115,13 +115,17 @@ export function startTerminal(
       if (context) transcript.notice("Included project excerpts (" + context.length + " characters)");
       const events = sendTurn(session, withContext(prompt, context), evidence, controller.signal, variant, { recoveryModel });
       const detector = new LoopDetector();
-      let announcedFollowUp = false;
+      let announcedFollowUp = 0;
       for await (const event of events) {
-        if (evidence.reminded && !announcedFollowUp) {
-          announcedFollowUp = true;
-          transcript.notice(recoversCutoff(variant) ? "Output limit reached. Resuming…" : "Checking final changes…");
-        }
         if (controller.signal.aborted) continue;
+        if (evidence.continuations > announcedFollowUp) {
+          announcedFollowUp = evidence.continuations;
+          if (variant === "split" && announcedFollowUp === 2) {
+            transcript.notice("Output limit reached twice. Trying smaller writes for up to 8 more steps.");
+          } else {
+            transcript.notice(recoversCutoff(variant) ? "Output limit reached. Resuming…" : "Checking final changes…");
+          }
+        }
         const loop = detector.observe(event);
         if (loop) {
           transcript.notice("Possible loop (" + loop + "). Press Esc to stop this turn.");

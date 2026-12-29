@@ -49,15 +49,23 @@ function combinedUsage(first: TokenUsage, second: TokenUsage): TokenUsage {
   };
 }
 
-// A second or third cutoff can happen many commands after the first one.
-// Only offer another attempt after a tool has actually returned. Never replay
-// partial JSON or spend the entire task budget on consecutive length stops.
+export const splitReminder =
+  "Two replies were cut off. Use the next tool call to save ONE small self-contained part now. " +
+  "Keep every command under 500 tokens. Build up the solution across commands, then test and finish briefly.";
+
+// Never replay partial JSON. Each retry starts from the last saved state
+// and spends steps from the original turn budget.
 function continuation(
   variant: Profile, evidence: Evidence, result: string, reason: string | undefined,
   toolReturned: boolean, remaining: number, hasVerify: boolean,
 ) {
   const first = !evidence.reminded;
   if (recoversCutoff(variant) && result === "stopped" && reason === "length") {
+    // A truncated tool request may never execute. Earlier work in this
+    // turn suffices, but a chat-only answer should not trigger a write.
+    if (variant === "split" && evidence.worked && evidence.continuations === 1) {
+      return { maxSteps: Math.min(remaining, 8), reminder: splitReminder };
+    }
     if (!first && (!["progress", "careful", "elastic", "bounded"].includes(variant) || !toolReturned || evidence.continuations >= 3)) return;
     return {
       maxSteps: remaining,
