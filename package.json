@@ -17,6 +17,7 @@
     "benchmark:budgets": "tsx bench/budget-cli.ts",
     "benchmark:decisions": "tsx bench/decisions/run.ts",
     "benchmark:strands": "tsx bench/decisions/study-cli.ts",
+    "benchmark:review": "tsx bench/decisions/review-cli.ts",
     "benchmark:arena": "tsx bench/arena/run.ts",
     "benchmark:compare": "tsx bench/compare.ts"
   },

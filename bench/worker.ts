@@ -1,8 +1,9 @@
 import { wrapLanguageModel } from "ai";
 import { strandsReminder } from "../src/strands.js";
+import { loadSnapshot, planReview } from "./decisions/review.js";
 import { decide } from "./decisions/ollama.js";
 import { LoopDetector } from "../src/loop-detector.js";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { recordEvent } from "./arena/trace.js";
 import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
@@ -82,11 +83,17 @@ const context = settings[variant].preload
   ? await projectContext(containerSource(run), instruction)
   : "";
 const retrievalCommands = actions.length;
-const session = createTerminalSession(model, run, stepLimit(), variant);
+const snapshot = process.env.HARNESS_REPLAY_SESSION
+  ? loadSnapshot(process.env.HARNESS_REPLAY_SESSION)
+  : undefined;
+const remaining = stepLimit() - (snapshot?.steps ?? 0);
+const review = snapshot ? await planReview(process.env.HARNESS_LOCAL_STUDY!, snapshot, remaining) : undefined;
+const session = createTerminalSession(model, run, review ? Math.max(1, Math.min(8, remaining)) : stepLimit(), variant);
+if (snapshot) session.messages = snapshot.messages;
 const evidence = new Evidence();
 const loopLog = process.env.HARNESS_LOOP_LOG;
 const detector = loopLog ? new LoopDetector() : undefined;
-let result = "incomplete";
+let result = snapshot?.result ?? "incomplete";
 let error: string | undefined;
 let toolResultBytes = 0;
 const toolCalls: Record<string, number> = Object.create(null);
@@ -94,10 +101,11 @@ let toolErrors = 0;
 // Avoid the SDK logging request bodies to the subprocess pipe.
 console.error = () => {};
 try {
-  const events = sendTurn(session, withContext(instruction, context), evidence, undefined, variant, {
-    requireAction: settings[variant].prompt === "careful",
-    recoveryModel,
-  });
+  // Re-grade skipped reviews unchanged, with no extra model call.
+  const events = review && !review.reminder ? [] : sendTurn(
+    session, review?.reminder ?? withContext(instruction, context), evidence, undefined, variant,
+    { requireAction: settings[variant].prompt === "careful", recoveryModel },
+  );
   for await (const event of events) {
     // Flush immediately so Harbor timeouts retain evidence of a loop.
     const loop = detector?.observe(event);
@@ -121,6 +129,16 @@ try {
 } catch (cause) {
   error = String(cause);
 }
+// Only the local paired benchmark records full conversation state. The
+// verifier has not run and its files are not accessible to the agent.
+if (process.env.HARNESS_SAVE_SESSION && !error) {
+  writeFileSync(process.env.HARNESS_SAVE_SESSION, JSON.stringify({
+    instruction, result, steps: calls.length,
+    messages: session.messages.map(message => message.role === "assistant" && Array.isArray(message.content)
+      ? { role: message.role, content: message.content.filter(part => part.type !== "reasoning") }
+      : message),
+  }), { mode: 0o600 });
+}
 send({
   type: "finish",
   error: error?.slice(0, 240),
@@ -128,6 +146,7 @@ send({
   actions,
   stats: {
     ...totals(calls),
+    review,
     profile: variant,
     maxOutputTokens: provider === "openrouter" && !providerLimit ? outputLimit() : null,
     recoveryMaxOutputTokens: recoveryModel ? extendedLimit : undefined,

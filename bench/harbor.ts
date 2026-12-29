@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { cp, mkdir, mkdtemp } from "node:fs/promises";
 import { exportProjects } from "./export-projects.js";
 import { profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
@@ -31,7 +31,17 @@ interface Options {
   timeout?: string;
 }
 
-export async function runHarbor(dataset: string, options: Options, samples: number) {
+interface LocalStudy {
+  root: string;
+  name: string;
+  policy: string;
+  source?: string;
+}
+
+export async function runHarbor(dataset: string, options: Options, samples: number, study?: LocalStudy) {
+  if (study && (dataset !== "projects" || samples !== 1 || options.oracle || options.task)) {
+    throw new Error("Paired reviews require one run of each local task.");
+  }
   if (options.compare || options.resume || options.timeout) {
     throw new Error("Harbor uses native job reports and task timeouts. See bench/README.md.");
   }
@@ -56,6 +66,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
     const parent = await mkdtemp("bench-results/export-");
     dataset = parent + "/projects";
     await exportProjects(dataset);
+    if (study) await cp("bench/tasks", dataset, { recursive: true });
   }
   const args = [
     "run",
@@ -71,13 +82,14 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
     "-e",
     "docker",
     "-n",
-    "1",
+    study ? "4" : "1",
+    ...(study ? ["--max-retries", "0"] : []),
     "-k",
     String(samples),
     "-o",
-    "bench-results/harbor",
+    study?.root ?? "bench-results/harbor",
     "--job-name",
-    revision + "-" + Date.now(),
+    study?.name ?? revision + "-" + Date.now(),
     ...(options.oracle
       ? ["-a", "oracle"]
       : ["-a", "bench.harbor_agent:LocalHarness", "-m", provider + "/" + name]),
@@ -87,6 +99,9 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
     stdio: "inherit",
     env: {
       ...process.env,
+      HARNESS_LOCAL_STUDY: study?.policy,
+      HARNESS_LOCAL_SOURCE: study?.source,
+      HARNESS_LOCAL_TRACE: study ? "1" : undefined,
       PYTHONPATH: process.cwd(),
       PYTHONDONTWRITEBYTECODE: "1",
       HARNESS_PROFILE: variant,

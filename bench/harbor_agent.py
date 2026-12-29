@@ -2,8 +2,10 @@
 
 import asyncio
 import json
+import os
 from pathlib import Path
 
+from bench.local_snapshot import capture_workspace, restore_workspace
 from bench.remote_shell import run_command
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
@@ -26,8 +28,18 @@ class LocalHarness(BaseAgent):
         self, instruction: str, environment: BaseEnvironment, context: AgentContext
     ) -> None:
         root = Path(__file__).resolve().parents[1]
+        env = os.environ.copy()
+        if env.pop("HARNESS_LOCAL_TRACE", "") == "1":
+            # Each concurrent trial has its own private host log directory.
+            env["HARNESS_ARENA_TRACE"] = str(self.logs_dir.resolve() / "actions.events")
+        if env.get("HARNESS_LOCAL_STUDY") == "capture":
+            env["HARNESS_SAVE_SESSION"] = str(self.logs_dir.resolve() / "session.json")
+        elif env.get("HARNESS_LOCAL_STUDY"):
+            source = Path(env["HARNESS_LOCAL_SOURCE"])
+            session = await restore_workspace(environment, self.logs_dir, source, instruction)
+            env["HARNESS_REPLAY_SESSION"] = str(session)
         worker = await asyncio.create_subprocess_exec(
-            "node", "--import", "tsx", "bench/worker.ts", cwd=root,
+            "node", "--import", "tsx", "bench/worker.ts", cwd=root, env=env,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE, limit=2**20,
         )
@@ -47,6 +59,8 @@ class LocalHarness(BaseAgent):
                     (self.logs_dir / "metrics.json").write_text(json.dumps(message, indent=2))
                     if message.get("error"):
                         raise RuntimeError(message["error"])
+                    if env.get("HARNESS_LOCAL_STUDY") == "capture":
+                        await capture_workspace(environment, self.logs_dir)
                     return
                 if message["type"] != "bash":
                     raise ValueError("Unexpected command from worker")
