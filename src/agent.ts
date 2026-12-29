@@ -96,6 +96,12 @@ const contractInstructions = [
 
 const prompts = {
   standard: "",
+  matrix:
+    "Translate the request into a small table of input and expected output pairs before implementing. " +
+    "Cover the initial state, partial inputs, transitions and final state. Combine different supported forms with each other. " +
+    "Check how the public API handles these cases, including inherited behavior and exact errors. " +
+    "Use a comparable standard library API as a reference when appropriate. " +
+    "Run assertions using the predicted outputs on the saved patch, then the relevant tests. Keep the response brief.",
   examples:
     "Before editing, use the request and neighboring APIs to predict concrete examples for the changed behavior. " +
     "Write small executable assertions outside the project and run them against the original first. " +

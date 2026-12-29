@@ -390,7 +390,7 @@ test("repository guidance and the extra audit can be measured independently", as
   const run = async () => ({ exitCode: 0, stdout: "ok", stderr: "" });
   const standard = createTerminalSession(scripted([]), run, 4, "split").agent;
   const prompts = new Map();
-  for (const variant of ["compat", "compat-audit", "examples"] as const) {
+  for (const variant of ["compat", "compat-audit", "examples", "matrix"] as const) {
     const model = scripted(["bash", "", ""]);
     const session = createTerminalSession(model, run, 4, variant);
     assert.deepEqual(Object.keys(session.agent.tools!), Object.keys(standard.tools!));
@@ -405,4 +405,5 @@ test("repository guidance and the extra audit can be measured independently", as
   assert.equal(prompts.get("compat"), prompts.get("compat-audit"));
   assert.match(prompts.get("compat"), /neighboring tests/);
   assert.match(prompts.get("examples"), /original first/);
+  assert.match(prompts.get("matrix"), /expected output pairs/);
 });

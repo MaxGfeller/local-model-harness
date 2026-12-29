@@ -20,6 +20,7 @@ export const settings = {
   targets: { tools: "standard", prompt: "standard", preload: false },
   crosscheck: { tools: "standard", prompt: "crosscheck", preload: false },
   literal: { tools: "standard", prompt: "literal", preload: false },
+  matrix: { tools: "standard", prompt: "matrix", preload: false },
   examples: { tools: "standard", prompt: "examples", preload: false },
   compat: { tools: "standard", prompt: "compat", preload: false },
   "compat-audit": { tools: "standard", prompt: "compat", preload: false },
@@ -38,7 +39,8 @@ export function auditsChanges(variant: Profile) {
 }
 
 export function splitsWrites(variant: Profile) {
-  return variant === "examples" || variant === "compat" || variant === "split" || variant === "precision" || auditsChanges(variant);
+  const singlePass: Profile[] = ["split", "precision", "compat", "examples", "matrix"];
+  return singlePass.includes(variant) || auditsChanges(variant);
 }
 
 export function recoversCutoff(variant: Profile) {
