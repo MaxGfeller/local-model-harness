@@ -21,6 +21,7 @@ export const datasets = new Map([
 
 interface Options {
   provider: string;
+  workers?: string;
   profile?: string;
   model?: string;
   route?: string;
@@ -91,7 +92,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
     "-e",
     "docker",
     "-n",
-    study ? "4" : "1",
+    study ? "4" : options.workers ?? "1",
     ...(study || repos ? ["--max-retries", "0"] : []),
     "-k",
     String(samples),

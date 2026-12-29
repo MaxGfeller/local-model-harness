@@ -7,7 +7,7 @@ import { defaultProfile, profiles } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, outputLimit, parseProvider } from "../src/model.js";
-import { repositoryTasks } from "./repos/export.js";
+import { repositoryIds } from "./repos/export.js";
 import { datasets, runHarbor } from "./harbor.js";
 import { marathon } from "./marathon.js";
 import { projects } from "./projects/index.js";
@@ -29,6 +29,8 @@ async function main() {
       model: { type: "string" },
       route: { type: "string" },
       suite: { type: "string" },
+      cohort: { type: "string" },
+      workers: { type: "string" },
       task: { type: "string", multiple: true },
       repeat: { type: "string", default: "1" },
       "max-output-tokens": { type: "string" },
@@ -49,6 +51,8 @@ async function main() {
   --suite full|quick|long|marathon   Original file-only benchmarks
   --suite terminal          Local Docker tasks using Harbor
   --suite repos             Pinned upstream changes with real regression tests
+  --cohort development|holdout  Restrict --suite repos to four tasks
+  --workers N               Concurrent Harbor trials (default 1)
   --suite hard              Four longer, multi-file Harbor projects
   --suite terminal-bench    Terminal-Bench 2.0 via Harbor
   --suite swebench|aider    SWE-bench Verified or Aider Polyglot via Harbor
@@ -71,9 +75,15 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
   const legacy = values.task?.some((id) => id.includes("/")) || values.resume || values.compare;
   const suite = values.suite ?? (legacy ? "full" : "projects");
   const dataset = datasets.get(suite);
+  if (values.cohort !== undefined && suite !== "repos") throw new Error("--cohort requires --suite repos.");
+  if (values.workers !== undefined) {
+    if (!dataset) throw new Error("--workers requires a Harbor suite.");
+    positive(values.workers);
+  }
+  if (dataset === "repos") values.task = await repositoryIds(values.cohort, values.task);
   if (dataset) {
     if (values.list) {
-      if (dataset === "repos") return console.log((await repositoryTasks()).map(t => t.id).join("\n"));
+      if (dataset === "repos") return console.log(values.task!.join("\n"));
       if (dataset === "projects")
         return console.log([...projects.map((p) => p.name), "warehouse"].join("\n"));
       if (dataset === "bench/tasks" || dataset === "bench/hard") return console.log((await readdir(dataset)).join("\n"));

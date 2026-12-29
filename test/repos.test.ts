@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exportRepositories, repositoryTasks } from "../bench/repos/export.js";
+import { exportRepositories, repositoryIds, repositoryTasks } from "../bench/repos/export.js";
 
 test("repository tasks freeze independent development and holdout projects", async () => {
   const tasks = await repositoryTasks();
@@ -22,4 +22,13 @@ test("repository tasks freeze independent development and holdout projects", asy
 
 test("unknown repository requests fail before fetching any tasks", async () => {
   await assert.rejects(exportRepositories("unused", ["click", "unknown"]), /Unknown repository/);
+});
+
+test("cohort filters cannot silently cross the holdout boundary", async () => {
+  const development = await repositoryIds("development");
+  const holdout = await repositoryIds("holdout");
+  assert.deepEqual([...development, ...holdout].sort(), (await repositoryIds()).sort());
+  await assert.rejects(repositoryIds("development", holdout), /Unknown repository/);
+  await assert.rejects(repositoryIds("train"), /cohort/);
+  assert.deepEqual(await repositoryIds("holdout", ["rich"]), ["rich"]);
 });

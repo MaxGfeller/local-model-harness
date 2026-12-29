@@ -17,6 +17,19 @@ export async function repositoryTasks(): Promise<RepositoryTask[]> {
   return JSON.parse(await readFile("bench/repos/tasks.json", "utf8"));
 }
 
+// Select cohorts offline, before downloading snapshots or starting Harbor.
+export async function repositoryIds(cohort?: string, selected?: string[]) {
+  if (cohort !== undefined && cohort !== "development" && cohort !== "holdout") {
+    throw new Error("Use --cohort development or holdout.");
+  }
+  const tasks = await repositoryTasks();
+  const ids = tasks.filter(t => !cohort || t.cohort === cohort).map(t => t.id);
+  for (const name of selected ?? []) {
+    if (!ids.includes(name)) throw new Error("Unknown repository task for this selection: " + name);
+  }
+  return selected?.length ? selected : ids;
+}
+
 // Pin an upstream change and its starting revision. Never copy a checkout, credentials,
 // repository history or the upstream solution into the agent's build context.
 async function exportTask(task: RepositoryTask, target: string) {
@@ -99,11 +112,8 @@ fi
 }
 
 export async function exportRepositories(target: string, selected?: string[]) {
-  const tasks = await repositoryTasks();
-  for (const name of selected ?? []) {
-    if (!tasks.some(task => task.id === name)) throw new Error("Unknown repository task " + name);
-  }
-  for (const task of tasks) {
-    if (!selected?.length || selected.includes(task.id)) await exportTask(task, target);
+  const ids = await repositoryIds(undefined, selected);
+  for (const task of await repositoryTasks()) {
+    if (ids.includes(task.id)) await exportTask(task, target);
   }
 }
