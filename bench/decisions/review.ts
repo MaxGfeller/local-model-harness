@@ -25,7 +25,7 @@ export function loadSnapshot(path: string): Snapshot {
 }
 
 export const policies = ["control", "always", "weak", "route", "tuned"] as const;
-export const auditPolicies = ["audit", "independent"] as const;
+export const auditPolicies = ["audit", "independent", "interactions"] as const;
 export const rescuePolicies = ["split", "salvage"] as const;
 
 const strategies = {
@@ -97,14 +97,22 @@ const instruction = (strategy: string) =>
   "Do one independent verification pass. " + strategy +
   " Run executable assertions and inspect the result. Only change the solution for a demonstrated defect, then recheck. Keep the answer brief.";
 
-// Matched arms share a checklist. The independent reviewer sees only the
-// original request and the saved project, without earlier conclusions.
+// Hold the eight-step allowance fixed to isolate the instruction change.
+const interactionReminder = [
+  auditReminder,
+  "Include a small hand-worked example where rules interact or earlier decisions must be reconsidered.",
+  "Check every output against your prediction. Reserve time to test the last edit.",
+  "Run tests directly without piping through tail or other commands that mask failures.",
+].join(" ");
+
 export async function planReview(policy: string, snapshot: Snapshot, steps: number, ask = request): Promise<Review> {
   if (policy === "control" || steps < 2) return { policy };
   if (policy === "split" || policy === "salvage") {
     if (snapshot.result !== "stopped" || !snapshot.repeatedCutoff) return { policy };
     if (policy === "split") return { policy, reminder: split };
   } else if (snapshot.result !== "complete") return { policy };
+  if (policy === "interactions") return { policy, reminder: interactionReminder };
+  // Only the independent reviewer discards the original conversation.
   if (policy === "audit" || policy === "independent") {
     const freshContext = policy === "independent";
     const original = freshContext ? "Original request:\n" + snapshot.instruction + "\n\n" : "";

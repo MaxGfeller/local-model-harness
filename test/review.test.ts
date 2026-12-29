@@ -135,3 +135,13 @@ test("both audit arms ask for identical checks with a different conversation his
   assert.doesNotMatch(fresh.reminder!, /everything passed|private/);
   assert.equal((await planReview("independent", snapshot, 1)).reminder, undefined);
 });
+
+test("the interaction check extends the retained audit only on completed work", async () => {
+  const audit = await planReview("audit", snapshot, 8);
+  const interactions = await planReview("interactions", snapshot, 8);
+  assert.ok(interactions.reminder!.startsWith(audit.reminder!));
+  assert.match(interactions.reminder!, /rules interact.*without piping/);
+  assert.ok(!interactions.freshContext);
+  const stopped = { ...snapshot, result: "stopped" };
+  assert.equal((await planReview("interactions", stopped, 8)).reminder, undefined);
+});

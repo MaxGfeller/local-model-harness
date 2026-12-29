@@ -15,9 +15,29 @@ pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 
 `--list` and `--help` work offline. For public suites, `--list` prints the versioned registry ID. **Omitting `--task` runs the entire selected suite**. Add repeated `--task` flags to select a subset and `--repeat 3` for three fresh attempts per task. Harbor runs one trial at a time. `--oracle` runs task authors' reference solutions without model calls where provided.
 
+## Hard coding projects
+
+Each project starts in a fresh, offline Node 22 container. The agent sees one request, a detailed specification and public smoke tests. Hidden tests arrive after the worker exits. Harbor scores the whole task as 1 only if every group passes. Group counts are diagnostics. A syntax error or timeout can prevent multiple groups from running. The agent has 900 seconds, one CPU and 1 GiB of memory. The verifier has 90 seconds and limits the test process to 75 seconds.
+
+| Exact prompt | Specification | Hidden groups |
+| --- | --- | ---: |
+| [ledger](hard/ledger/instruction.md) | [Recover a transaction journal](hard/ledger/environment/SPEC.md) with scheduled releases, idempotent batches, transfers and historical reads across process restarts. | 9 |
+| [resolver](hard/resolver/instruction.md) | [Solve package constraints](hard/resolver/environment/SPEC.md) with backtracking, platform rules, optional edges, cycles, stable build ordering and incremental rebuilds. Includes 36 seeded networks checked against exhaustive search. | 10 |
+| [query](hard/query/instruction.md) | [Compile an analytics language](hard/query/environment/SPEC.md) with typed filters, joins, grouped aggregates, stable sorting and a batch CLI. A 20,000 by 20,000 join must finish within five seconds. | 11 |
+| [importer](hard/importer/instruction.md) | [Stream and merge CSV revisions](hard/importer/environment/SPEC.md) across arbitrary byte boundaries. Publish atomically and process 200,000 records under a 32 MiB V8 old-space limit. | 8 |
+
+```sh
+pnpm benchmark --suite hard --list
+pnpm benchmark --suite hard --oracle
+pnpm benchmark --suite hard --profile split --repeat 4
+pnpm benchmark --suite hard --profile audit --repeat 4
+```
+
+The oracle runs the checked-in solutions. The last two commands each run 16 paid attempts. The [experiment log](experiments/hard.md) separates fresh runs from reviews on identical saved code.
+
 ## Pair Glimmer reviews on identical solutions
 
-`pnpm benchmark:review` runs the six local projects and two local terminal tasks with the standard `recover` profile, OpenRouter Glimmer via Inworld, and four concurrent Harbor workers. It uses paid inference for the original attempts and any follow-up calls. Run Ollama with `strands-decider` installed and its local `/v1/systemone` endpoint available for the judged policies.
+`pnpm benchmark:review` runs the six local projects and two local terminal tasks by default, or the four larger projects with `--suite hard`, with the standard `recover` profile, OpenRouter Glimmer via Inworld, and four concurrent Harbor workers. It uses paid inference for the original attempts and any follow-up calls. Run Ollama with `strands-decider` installed and its local `/v1/systemone` endpoint available for the judged policies.
 
 ```sh
 # Choose unused round numbers. Each round runs every task once per policy.
@@ -28,7 +48,7 @@ pnpm benchmark:review --summary --round 101 --round 102
 pnpm -s benchmark:review --report --round 101 --round 102 > bench-results/pairs.csv
 ```
 
-The worker saves the final `/app` tree and conversation without reasoning before Harbor installs the verifier. Each policy restores that solution in a fresh container and receives the same original conversation. The worker can spend up to eight remaining steps on one extra pass. It skips incomplete attempts and attempts with fewer than two steps left. No verifier output goes to Glimmer or Strands. Temporary files outside `/app`, processes and the original clock are not restored.
+The worker saves the final `/app` tree and conversation without reasoning before Harbor installs the verifier. Each policy restores that solution in a fresh container. All except `independent` retain the original conversation. The worker can spend up to eight remaining steps on one extra pass. It skips incomplete attempts and attempts with fewer than two steps left. No verifier output goes to Glimmer or Strands. Temporary files outside `/app`, processes and the original clock are not restored.
 
 | Policy | Action |
 | --- | --- |
@@ -38,7 +58,15 @@ The worker saves the final `/app` tree and conversation without reasoning before
 | `route` | Ask Strands to choose a grammar, differential, sequence or integration check. |
 | `tuned` | Use the same question as `weak` and review at a score of 0.30 or above. |
 
-By default the runner captures and runs the five policies above. Specify one or more `--policy` flags to run missing policies against an existing capture, or to select reports. Replays use the original response limit. The report checks task checksums, model, route, limits and unchanged scores for skipped reviews. Compare `initial` and `final` for each pair. Add `extraOutput`, `extraUncached`, `extraUsd` and `extraMs` to the original counters for that policy. Judge latency is included in `extraMs`. A blank usage counter is unknown. Count the shared original only once when totaling the experiment bill.
+The default run captures solutions and runs the five policies above. Three additional policies compare checklists. `audit` asks for executable checks of two risks in the saved solution. `independent` starts with only the request, the same checklist and the saved files. `interactions` extends the retained checklist with hand-worked cases and direct test exit checks.
+
+```sh
+pnpm benchmark:review --suite hard --round 101 --capture-only
+pnpm benchmark:review --suite hard --round 101 --policy control --policy audit --policy independent --policy interactions
+pnpm benchmark:review --suite hard --round 101 --summary --policy control --policy audit --policy independent --policy interactions
+```
+
+Specify one or more `--policy` flags to run missing policies against an existing capture, or to select reports. Replays use the original response limit. The report checks task checksums, model, route, limits and unchanged scores for skipped reviews. Compare `initial` and `final` for each pair. Add `extraOutput`, `extraUncached`, `extraUsd` and `extraMs` to the original counters for that policy. Judge latency is included in `extraMs`. A blank usage counter is unknown. Count the shared original only once when totaling the experiment bill.
 
 Two optional recovery policies run only after the original worker stopped on a second output cutoff. Both request smaller writes. The `salvage` policy also asks Strands whether the commands show any saved progress and chooses a restart or resume instruction. All other tasks are regraded unchanged.
 
@@ -47,7 +75,7 @@ pnpm benchmark:review --round 103 --policy split --policy salvage
 pnpm benchmark:review --summary --round 103 --policy split --policy salvage
 ```
 
-**Keep the raw artifacts private.** The ignored `bench-results/local-study` folder includes source archives, tool inputs and outputs, user requests and model answers. Only restore trusted local study checkpoints. This runner requires the local Node task layout and does not run public benchmarks.
+**Keep the raw artifacts private.** The ignored `bench-results/local-study` and `bench-results/hard-study` folders include source archives, tool inputs and outputs, user requests and model answers. Only restore trusted local study checkpoints. This runner requires the local Node task layout and does not run public benchmarks.
 
 ## Evaluate local decision models
 

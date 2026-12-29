@@ -25,6 +25,7 @@ if (values.help) {
   Defaults to control, always, weak, route and tuned. OpenRouter calls are paid.
   --policy NAME   Run only named reviews on existing captures (repeatable)
   --policy audit|independent  Review with the same checklist, with or without prior messages
+  --policy interactions  Add interacting rules and direct test exit checks to the audit
   --policy split|salvage  Compare fixed and Strands recovery after two cutoffs
   --summary       Summarize saved trials by limit and policy without model calls
   --report        Print CSV of paired trials without model calls`);
