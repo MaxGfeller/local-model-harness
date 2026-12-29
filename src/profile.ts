@@ -22,9 +22,6 @@ export const settings = {
   literal: { tools: "standard", prompt: "literal", preload: false },
   lifecycle: { tools: "standard", prompt: "lifecycle", preload: false },
   matrix: { tools: "standard", prompt: "matrix", preload: false },
-  examples: { tools: "standard", prompt: "examples", preload: false },
-  compat: { tools: "standard", prompt: "compat", preload: false },
-  "compat-audit": { tools: "standard", prompt: "compat", preload: false },
   audit: { tools: "standard", prompt: "standard", preload: false },
   thorough: { tools: "standard", prompt: "precision", preload: false },
   precision: { tools: "standard", prompt: "precision", preload: false },
@@ -36,11 +33,11 @@ export type Profile = keyof typeof settings;
 export const profiles = Object.keys(settings) as Profile[];
 
 export function auditsChanges(variant: Profile) {
-  return variant === "compat-audit" || variant === "audit" || variant === "thorough";
+  return variant === "audit" || variant === "thorough";
 }
 
 export function splitsWrites(variant: Profile) {
-  const singlePass: Profile[] = ["split", "precision", "compat", "examples", "matrix", "lifecycle"];
+  const singlePass: Profile[] = ["split", "precision", "matrix", "lifecycle"];
   return singlePass.includes(variant) || auditsChanges(variant);
 }
 

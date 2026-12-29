@@ -386,26 +386,20 @@ test("thorough combines the initial precision prompt with exactly one audit", as
   }
 });
 
-test("repository guidance and the extra audit can be measured independently", async () => {
+test("repository profiles keep the split tools and skip the extra audit", async () => {
   const run = async () => ({ exitCode: 0, stdout: "ok", stderr: "" });
   const standard = createTerminalSession(scripted([]), run, 4, "split").agent;
-  const prompts = new Map();
-  for (const variant of ["compat", "compat-audit", "examples", "matrix", "lifecycle"] as const) {
-    const model = scripted(["bash", "", ""]);
+  for (const variant of ["matrix", "lifecycle"] as const) {
+    const model = scripted(["bash", ""]);
     const session = createTerminalSession(model, run, 4, variant);
     assert.deepEqual(Object.keys(session.agent.tools!), Object.keys(standard.tools!));
-    prompts.set(variant, session.agent.systemPrompt);
+    assert.match(session.agent.systemPrompt!, /expected output pairs/);
+    assert.equal(session.agent.systemPrompt!.includes("timeoutMs=5000"), variant === "lifecycle");
     const evidence = new Evidence();
     for await (const event of sendTurn(session, "Change an API", evidence, undefined, variant)) {
       if (event.type === "error") throw event.error;
     }
-    assert.equal(evidence.auditing, variant === "compat-audit");
-    assert.equal(model.doStreamCalls.length, variant === "compat-audit" ? 3 : 2);
+    assert.equal(evidence.auditing, false);
+    assert.equal(model.doStreamCalls.length, 2);
   }
-  assert.equal(prompts.get("compat"), prompts.get("compat-audit"));
-  assert.match(prompts.get("compat"), /neighboring tests/);
-  assert.match(prompts.get("examples"), /original first/);
-  assert.match(prompts.get("matrix"), /expected output pairs/);
-  assert.ok(prompts.get("lifecycle").startsWith(prompts.get("matrix")));
-  assert.match(prompts.get("lifecycle"), /timeoutMs=5000/);
 });
