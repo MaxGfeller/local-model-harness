@@ -20,6 +20,9 @@ export const settings = {
   targets: { tools: "standard", prompt: "standard", preload: false },
   crosscheck: { tools: "standard", prompt: "crosscheck", preload: false },
   literal: { tools: "standard", prompt: "literal", preload: false },
+  examples: { tools: "standard", prompt: "examples", preload: false },
+  compat: { tools: "standard", prompt: "compat", preload: false },
+  "compat-audit": { tools: "standard", prompt: "compat", preload: false },
   audit: { tools: "standard", prompt: "standard", preload: false },
   thorough: { tools: "standard", prompt: "precision", preload: false },
   precision: { tools: "standard", prompt: "precision", preload: false },
@@ -31,11 +34,11 @@ export type Profile = keyof typeof settings;
 export const profiles = Object.keys(settings) as Profile[];
 
 export function auditsChanges(variant: Profile) {
-  return variant === "audit" || variant === "thorough";
+  return variant === "compat-audit" || variant === "audit" || variant === "thorough";
 }
 
 export function splitsWrites(variant: Profile) {
-  return variant === "split" || variant === "precision" || auditsChanges(variant);
+  return variant === "examples" || variant === "compat" || variant === "split" || variant === "precision" || auditsChanges(variant);
 }
 
 export function recoversCutoff(variant: Profile) {

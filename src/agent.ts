@@ -96,6 +96,19 @@ const contractInstructions = [
 
 const prompts = {
   standard: "",
+  examples:
+    "Before editing, use the request and neighboring APIs to predict concrete examples for the changed behavior. " +
+    "Write small executable assertions outside the project and run them against the original first. " +
+    "Include a boundary transition and an invalid input. Check observable results, exact errors and side effects. " +
+    "After the patch run the same assertions and the relevant project tests. " +
+    "If a check conflicts with the request, explain the difference. Keep your final response short.",
+  compat:
+    "For changes to existing code, find the public API, callers and neighboring tests first. " +
+    "Make a minimal patch. Turn each requested behavior into a short executable assertion, " +
+    "combining related input forms and checking return values, exact exception types and state after failure. " +
+    "When the contract is unclear, compare with an analogous standard library API. " +
+    "Run relevant tests directly. Inspect any failures against the requested change before declaring success. " +
+    "Report any remaining conflicts with existing tests.",
   precision:
     "Read referenced specifications. Save large changes in small, complete parts. " +
     "Check assumptions at representation boundaries. Treat user-defined names as data, " +
