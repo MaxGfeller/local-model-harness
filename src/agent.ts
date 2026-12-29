@@ -104,11 +104,6 @@ const matrixInstructions =
 const prompts = {
   standard: "",
   matrix: matrixInstructions,
-  lifecycle:
-    matrixInstructions +
-    " Verify lifecycle behavior. Compare omitted defaults with explicitly selecting them, changing settings and restoring them. " +
-    "When objects are copied or rebuilt, check extension state including subclasses with different storage layouts. " +
-    "Use timeoutMs=5000 for small probes that could hang. Run the project tests separately with their normal timeout.",
   precision:
     "Read referenced specifications. Save large changes in small, complete parts. " +
     "Check assumptions at representation boundaries. Treat user-defined names as data, " +

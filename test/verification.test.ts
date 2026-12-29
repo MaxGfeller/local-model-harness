@@ -386,22 +386,19 @@ test("thorough combines the initial precision prompt with exactly one audit", as
   }
 });
 
-test("repository profiles keep the split tools and skip the extra audit", async () => {
+test("matrix keeps the split tools and skips the extra audit", async () => {
   const run = async () => ({ exitCode: 0, stdout: "ok", stderr: "" });
   const standard = createTerminalSession(scripted([]), run, 4, "split").agent;
-  for (const variant of ["matrix", "lifecycle"] as const) {
-    const model = scripted(["bash", ""]);
-    const session = createTerminalSession(model, run, 4, variant);
-    assert.deepEqual(Object.keys(session.agent.tools!), Object.keys(standard.tools!));
-    assert.match(session.agent.systemPrompt!, /expected output pairs/);
-    assert.equal(session.agent.systemPrompt!.includes("timeoutMs=5000"), variant === "lifecycle");
-    const evidence = new Evidence();
-    for await (const event of sendTurn(session, "Change an API", evidence, undefined, variant)) {
-      if (event.type === "error") throw event.error;
-    }
-    assert.equal(evidence.auditing, false);
-    assert.equal(model.doStreamCalls.length, 2);
+  const model = scripted(["bash", ""]);
+  const session = createTerminalSession(model, run, 4, "matrix");
+  assert.deepEqual(Object.keys(session.agent.tools!), Object.keys(standard.tools!));
+  assert.match(session.agent.systemPrompt!, /expected output pairs/);
+  const evidence = new Evidence();
+  for await (const event of sendTurn(session, "Change an API", evidence, undefined, "matrix")) {
+    if (event.type === "error") throw event.error;
   }
+  assert.equal(evidence.auditing, false);
+  assert.equal(model.doStreamCalls.length, 2);
 });
 
 test("downstream adds one caller-focused review to the matrix prompt", async () => {
