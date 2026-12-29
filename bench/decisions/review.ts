@@ -25,6 +25,7 @@ export function loadSnapshot(path: string): Snapshot {
 }
 
 export const policies = ["control", "always", "weak", "route", "tuned"] as const;
+export const auditPolicies = ["audit", "independent"] as const;
 export const rescuePolicies = ["split", "salvage"] as const;
 
 const strategies = {
@@ -84,6 +85,7 @@ export function reviewState({ instruction, messages }: Snapshot) {
 export interface Review {
   policy: string;
   reminder?: string;
+  freshContext?: boolean;
   choice?: string;
   probabilities?: Record<string, number>;
   judgeMs?: number;
@@ -95,12 +97,27 @@ const instruction = (strategy: string) =>
   "Do one independent verification pass. " + strategy +
   " Run executable assertions and inspect the result. Only change the solution for a demonstrated defect, then recheck. Keep the answer brief.";
 
+// Matched arms share a checklist. The independent reviewer sees only the
+// original request and the saved project, without earlier conclusions.
+export const auditReminder = [
+  "Audit the saved solution against the original request and any referenced specifications.",
+  "Read the implementation. Look for assumptions about valid inputs at representation boundaries.",
+  "Consider unusual but legal names, inherited properties, byte vs character offsets, split input, ordering and transitive effects where applicable.",
+  "Use the actual interfaces to run discriminating assertions. Test at least two different risks.",
+  "Fix only demonstrated defects. Re-run checks, then summarize briefly.",
+].join(" ");
+
 export async function planReview(policy: string, snapshot: Snapshot, steps: number, ask = request): Promise<Review> {
   if (policy === "control" || steps < 2) return { policy };
   if (policy === "split" || policy === "salvage") {
     if (snapshot.result !== "stopped" || !snapshot.repeatedCutoff) return { policy };
     if (policy === "split") return { policy, reminder: split };
   } else if (snapshot.result !== "complete") return { policy };
+  if (policy === "audit" || policy === "independent") {
+    const freshContext = policy === "independent";
+    const original = freshContext ? "Original request:\n" + snapshot.instruction + "\n\n" : "";
+    return { policy, freshContext, reminder: original + auditReminder };
+  }
   if (policy === "always") return { policy, reminder: instruction(generic) };
   if (policy !== "weak" && policy !== "tuned" && policy !== "route" && policy !== "salvage") throw new Error("Unknown review policy: " + policy);
   const question = questions[policy === "tuned" ? "weak" : policy];

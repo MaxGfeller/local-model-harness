@@ -5,7 +5,7 @@ import { runHarbor } from "../harbor.js";
 import { loadJob } from "../harbor-report.js";
 import { csv } from "./export.js";
 import { reviewRows, summary } from "./review-report.js";
-import { policies, rescuePolicies } from "./review.js";
+import { auditPolicies, policies, rescuePolicies } from "./review.js";
 
 const { values } = parseArgs({ options: {
   suite: { type: "string", default: "local" },
@@ -24,6 +24,7 @@ if (values.help) {
   --capture-only  Save initial solutions for later --policy runs
   Defaults to control, always, weak, route and tuned. OpenRouter calls are paid.
   --policy NAME   Run only named reviews on existing captures (repeatable)
+  --policy audit|independent  Review with the same checklist, with or without prior messages
   --policy split|salvage  Compare fixed and Strands recovery after two cutoffs
   --summary       Summarize saved trials by limit and policy without model calls
   --report        Print CSV of paired trials without model calls`);
@@ -36,7 +37,7 @@ const root = "bench-results/" + values.suite + "-study";
 const rounds = values.round ?? [];
 const selected = values.policy ?? policies;
 if (!rounds.length || rounds.some(n => !/^[1-9]\d*$/.test(n))) throw new Error("Use --round N (positive integer).");
-if (selected.some(p => ![...policies, ...rescuePolicies].some(known => p === known))) throw new Error("Unknown review policy.");
+if (selected.some(p => ![...policies, ...rescuePolicies, ...auditPolicies].some(known => p === known))) throw new Error("Unknown review policy.");
 
 if (new Set(rounds).size !== rounds.length || new Set(selected).size !== selected.length)
   throw new Error("Each round and policy should appear only once.");

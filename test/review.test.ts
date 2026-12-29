@@ -124,3 +124,14 @@ test("the hard suite pairs exactly four distinct tasks independently of the orig
   const repeated = [...four.slice(1),four[1]!];
   assert.throws(() => reviewRows("1","weak",repeated,repeated,4), /unique/);
 });
+
+test("both audit arms ask for identical checks with a different conversation history", async () => {
+  const retained = await planReview("audit", snapshot, 8);
+  const fresh = await planReview("independent", snapshot, 8);
+  assert.equal(retained.freshContext, false);
+  assert.equal(fresh.freshContext, true);
+  assert.ok(fresh.reminder!.endsWith(retained.reminder!));
+  assert.ok(fresh.reminder!.includes(snapshot.instruction));
+  assert.doesNotMatch(fresh.reminder!, /everything passed|private/);
+  assert.equal((await planReview("independent", snapshot, 1)).reminder, undefined);
+});
