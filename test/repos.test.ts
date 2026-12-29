@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { exportRepositories, repositoryTasks } from "../bench/repos/export.js";
+
+test("repository tasks freeze independent development and holdout projects", async () => {
+  const tasks = await repositoryTasks();
+  assert.equal(tasks.length, 8);
+  assert.equal(new Set(tasks.map(t => t.repository)).size, tasks.length);
+  assert.equal(new Set(tasks.map(t => t.id)).size, tasks.length);
+  assert.equal(tasks.filter(t => t.cohort === "holdout").length, 4);
+  for (const task of tasks) {
+    assert.match(task.revision, /^[a-f0-9]{40}$/);
+    assert.ok(task.packages.length && task.tests.length);
+    for (const path of [...task.packages, ...task.tests]) {
+      assert.match(path, /^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/);
+      assert.ok(!path.includes(".."));
+    }
+    assert.ok(task.tests.every(path => path.startsWith("tests/")));
+    assert.ok(task.packages.every(path => !path.startsWith("tests")));
+  }
+});
+
+test("unknown repository requests fail before fetching any tasks", async () => {
+  await assert.rejects(exportRepositories("unused", ["click", "unknown"]), /Unknown repository/);
+});

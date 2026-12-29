@@ -1,0 +1,117 @@
+[
+  {
+    "id": "click",
+    "repository": "pallets/click",
+    "revision": "9f0bcdf0d868edfc71435cd0aac2dcc08cf94828",
+    "cohort": "development",
+    "packages": [
+      "src/click"
+    ],
+    "tests": [
+      "tests/test_arguments.py",
+      "tests/test_options.py",
+      "tests/test_deprecations.py"
+    ],
+    "request": "Give Click parameters a public read-only spec for messages. For options use the first primary declaration with the longest prefix even with an explicit destination name. Arguments should use the explicit metavar or uppercased name without optional/repetition markers. Provide Argument.get_help_spec(ctx) for the decorated left column and use it in help records even without a description. Migrate internal uses including deprecated option diagnostics to the spec. Retain human_readable_name as a deprecated alias that warns on access. Defining an override should issue a DeprecationWarning pointing to the replacement ('Override 'spec' instead'), without warning for unrelated subclasses. Preserve existing parsing and help behavior."
+  },
+  {
+    "id": "attrs",
+    "repository": "python-attrs/attrs",
+    "revision": "bc28ba9b990378ae74de9243aba5adcad562f9f7",
+    "cohort": "development",
+    "packages": [
+      "src/attr",
+      "src/attrs"
+    ],
+    "tests": [
+      "tests/test_annotations.py",
+      "tests/test_make.py"
+    ],
+    "request": "Support a public KW_ONLY annotation sentinel in both attr and attrs for annotated classes. Subsequent fields in that class default to keyword-only, respecting explicit kw_only=False, inheritance and field transformers. The marker itself must disappear from fields, match arguments and signatures. Accept dataclasses.KW_ONLY too, including bare or qualified string annotations, quoted annotations and typing.ForwardRef without confusing similarly named types or modifying annotations during type resolution. Reject duplicate markers in a class with TypeError mentioning KW_ONLY. For a declared field on the marker, use a TypeError like KW_ONLY annotation '_' in 'C' is not a field. Cover both slotted and unslotted classes."
+  },
+  {
+    "id": "boltons",
+    "repository": "mahmoud/boltons",
+    "revision": "4e5faa3d7e4008d89e0d8bf1ea87b6d9a061a16d",
+    "cohort": "development",
+    "packages": [
+      "boltons"
+    ],
+    "tests": [
+      "tests/test_ioutils.py"
+    ],
+    "request": "Repair the spooled file implementations in boltons.ioutils. Bytes writes must work under io.BufferedWriter, return the byte count and roll over based on bytes even for typed memoryviews. Text writes must return characters written. Preserve behavior before and after rollover including empty writes. Backwards text seeks relative to the current position need to work with multibyte characters. Reject negative absolute destinations for all seek modes without changing the cursor or subsequent reads."
+  },
+  {
+    "id": "more-itertools",
+    "repository": "more-itertools/more-itertools",
+    "revision": "18c57c720fc5a7672439ea45a5393a8c1ff40d1e",
+    "cohort": "development",
+    "packages": [
+      "more_itertools"
+    ],
+    "tests": [
+      "tests/test_more.py",
+      "tests/test_recipes.py"
+    ],
+    "request": "Add running_min, running_max and running_statistics and extend running_mean. Export the new APIs from the package. All four take an iterable and keyword-only maxlen=None. Yield results for each growing prefix, or for the last maxlen items once a positive window fills. Support one-shot iterators, empty inputs and repeated values. Keep windowed extrema efficient. Reject invalid input eagerly (TypeError for a noniterable and ValueError for nonpositive maxlen). Statistics should yield public immutable, slotted, comparable and hashable Stats records with size, minimum, median, maximum and mean, without sequence behavior. Preserve support for integer, float, Decimal and Fraction inputs and the existing recipe APIs."
+  },
+  {
+    "id": "packaging",
+    "repository": "pypa/packaging",
+    "revision": "0efe21aa398df645c259ee31e54a8a4400b1fc6b",
+    "cohort": "holdout",
+    "packages": [
+      "src/packaging"
+    ],
+    "tests": [
+      "tests/test_markers.py",
+      "tests/test_requirements.py"
+    ],
+    "request": "Expose structured syntax diagnostics on InvalidRequirement and InvalidMarker. A parser failure must preserve the underlying plain message, source text and span as attributes while retaining the existing formatted exception string and chaining. For non-syntax errors and manual construction, message defaults to the error text and source and span to None. Preserve these attributes and the display after pickling. Keep both public parsing APIs backwards compatible."
+  },
+  {
+    "id": "dateutil",
+    "repository": "dateutil/dateutil",
+    "revision": "21b6862a1e5674ac98695cb35afa5dd8ab6711c1",
+    "cohort": "holdout",
+    "packages": [
+      "src/dateutil"
+    ],
+    "tests": [
+      "tests/test_rrule.py"
+    ],
+    "request": "Make cached recurrence rules and recurrence sets support pickle round trips and copy.deepcopy, including unbounded rules. Preserve recurrence options, timezone, subclass state and results without advancing or changing the original. Keep caching disabled when disabled. Rebuild a fresh empty independent cache with unknown length and fresh synchronization and iterator state for an enabled cache, even after partial or complete iteration. Restored sets must support subsequent invalidation on mutation. Preserve uncached behavior."
+  },
+  {
+    "id": "rich",
+    "repository": "Textualize/rich",
+    "revision": "31930ddc842d9e1cd224327d5f6c22eff4a87f82",
+    "commits": 3,
+    "cohort": "holdout",
+    "packages": [
+      "rich"
+    ],
+    "tests": [
+      "tests/test_cells.py"
+    ],
+    "request": "Fix terminal cell widths around zero-width joiners and control characters. Empty strings, a lone U+200D and nonprintable C0 characters must occupy zero cells. A dangling joiner adds no width, and a joiner between ordinary digits should follow wcwidth compatibility (count the first digit only). Preserve correct widths for joined emoji, wide characters and existing grapheme splitting behavior."
+  },
+  {
+    "id": "commander",
+    "repository": "tj/commander.js",
+    "revision": "c324ea3d70e00d8cff6d14edde4366af1ed3b7c3",
+    "cohort": "holdout",
+    "packages": [
+      "lib"
+    ],
+    "tests": [
+      "tests/command.chain.test.js",
+      "tests/command.helpOption.test.js",
+      "tests/option.chain.test.js",
+      "tests/helpGroup.test.js",
+      "tests/command.help.test.js"
+    ],
+    "request": "Add named help groups for Commander options and subcommands. Support chainable optionsGroup(heading) and commandsGroup(heading) defaults for subsequent additions and a helpGroup(heading) setter/getter on each Command and Option overriding those defaults. Render visible groups in first appearance order using the supplied heading verbatim, keep existing ungrouped headings, omit empty groups and sort only within each group when enabled. Implicit help stays in its default group. Explicit help options, help commands and version options belong to the active group. Disabling and re-enabling help must preserve custom flags. Keep existing behavior when no groups are configured."
+  }
+]

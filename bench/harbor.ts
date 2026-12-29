@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp } from "node:fs/promises";
 import { exportProjects } from "./export-projects.js";
+import { exportRepositories } from "./repos/export.js";
 import { profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
@@ -10,6 +11,7 @@ export const datasets = new Map([
   ["projects", "projects"],
   ["terminal", "bench/tasks"],
   ["hard", "bench/hard"],
+  ["repos", "repos"],
   ["terminal-bench", "terminal-bench@2.0"],
   ["swebench", "swebench-verified@1.0"],
   ["swebench-pro", "swebenchpro@1.0"],
@@ -61,7 +63,13 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
   const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
     encoding: "utf8",
   }).trim();
-  const local = dataset === "bench/tasks" || dataset === "projects" || dataset === "bench/hard";
+  const repos = dataset === "repos";
+  const local = repos || dataset === "bench/tasks" || dataset === "projects" || dataset === "bench/hard";
+  if (repos) {
+    await mkdir("bench-results", { recursive: true });
+    dataset = await mkdtemp("bench-results/repositories-");
+    await exportRepositories(dataset, options.task);
+  }
   if (dataset === "projects") {
     await mkdir("bench-results", { recursive: true });
     const parent = await mkdtemp("bench-results/export-");
@@ -84,7 +92,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
     "docker",
     "-n",
     study ? "4" : "1",
-    ...(study ? ["--max-retries", "0"] : []),
+    ...(study || repos ? ["--max-retries", "0"] : []),
     "-k",
     String(samples),
     "-o",
@@ -102,7 +110,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
       ...process.env,
       HARNESS_LOCAL_STUDY: study?.policy,
       HARNESS_LOCAL_SOURCE: study?.source,
-      HARNESS_LOCAL_TRACE: study ? "1" : undefined,
+      HARNESS_LOCAL_TRACE: study || repos ? "1" : undefined,
       PYTHONPATH: process.cwd(),
       PYTHONDONTWRITEBYTECODE: "1",
       HARNESS_PROFILE: variant,

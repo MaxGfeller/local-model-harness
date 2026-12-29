@@ -7,6 +7,7 @@ import { defaultProfile, profiles } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, outputLimit, parseProvider } from "../src/model.js";
+import { repositoryTasks } from "./repos/export.js";
 import { datasets, runHarbor } from "./harbor.js";
 import { marathon } from "./marathon.js";
 import { projects } from "./projects/index.js";
@@ -47,6 +48,7 @@ async function main() {
   --suite projects          Six single-request Harbor tasks (default)
   --suite full|quick|long|marathon   Original file-only benchmarks
   --suite terminal          Local Docker tasks using Harbor
+  --suite repos             Pinned upstream changes with real regression tests
   --suite hard              Four longer, multi-file Harbor projects
   --suite terminal-bench    Terminal-Bench 2.0 via Harbor
   --suite swebench|aider    SWE-bench Verified or Aider Polyglot via Harbor
@@ -71,6 +73,7 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
   const dataset = datasets.get(suite);
   if (dataset) {
     if (values.list) {
+      if (dataset === "repos") return console.log((await repositoryTasks()).map(t => t.id).join("\n"));
       if (dataset === "projects")
         return console.log([...projects.map((p) => p.name), "warehouse"].join("\n"));
       if (dataset === "bench/tasks" || dataset === "bench/hard") return console.log((await readdir(dataset)).join("\n"));
