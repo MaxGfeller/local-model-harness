@@ -161,3 +161,24 @@ export function compareJobs(before: Trial[], after: Trial[]) {
     averages: { before: summarize(before), after: summarize(after) },
   };
 }
+
+/** Combine independent batches before comparing profiles. A replay is only
+ * a continuation of another trial and cannot be counted as a fresh attempt. */
+export function poolProfiles(jobs: Trial[][]): Trial[][] {
+  const seen = new Set<string>();
+  const groups = new Map<string, Trial[]>();
+  for (const job of jobs) {
+    for (const trial of job) {
+      const { metadata } = trial.agent_result;
+      if ("review" in metadata) throw new Error("Use benchmark:review for replay trials.");
+      const id = trial.trial_name;
+      if (!id || seen.has(id)) throw new Error("Missing or repeated trial ID: " + id);
+      seen.add(id);
+      const profile = metadata.profile ?? "baseline";
+      const group = groups.get(profile) ?? [];
+      group.push(trial);
+      groups.set(profile, group);
+    }
+  }
+  return [...groups.values()];
+}

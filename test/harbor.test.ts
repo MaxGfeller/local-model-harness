@@ -8,7 +8,7 @@ import { tasksFor } from "../bench/scenario.js";
 import { verify } from "../bench/verify.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareJobs } from "../bench/harbor-report.js";
+import { compareJobs, poolProfiles } from "../bench/harbor-report.js";
 
 function trial(score: number, ms: number) {
   return {
@@ -97,4 +97,21 @@ test("report compares profiles and output limits but rejects a mixture within a 
   assert.equal(report.averages.after.lengthStops, 2);
   assert.equal(report.averages.after.followUpRate, 1);
   assert.throws(() => compareJobs([base, base], [experiment, base]), /Mixed output/);
+});
+
+test("pooling keeps repetitions and rejects duplicate or partial results", () => {
+  function attempt(id: string, profile: string, task: string) {
+    const sample = trial(1, 200);
+    const metadata = { ...sample.agent_result.metadata, profile };
+    return { ...sample, task_name: task, trial_name: id, agent_result: { metadata } };
+  }
+  const a = attempt("one", "split", "a");
+  const b = attempt("two", "split", "b");
+  const other = [attempt("three", "matrix", "a"), attempt("four", "matrix", "b")];
+  const [before, after] = poolProfiles([[a], other, [b]]);
+  assert.equal(compareJobs(before!, after!).averages.after.trials, 2);
+  assert.throws(() => compareJobs([a], after!), /repetitions/);
+  assert.throws(() => poolProfiles([[a], [a]]), /repeated trial/);
+  const replay = { ...a, agent_result: { metadata: { ...a.agent_result.metadata, review: {} } } };
+  assert.throws(() => poolProfiles([[replay]]), /replay/);
 });

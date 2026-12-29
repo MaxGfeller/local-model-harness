@@ -307,8 +307,11 @@ Harbor saves each job in `bench-results/harbor/<revision>-<timestamp>/`. Inspect
 
 ```sh
 pnpm benchmark:report CONTROL_DIR CANDIDATE_DIR OTHER_DIR
+pnpm benchmark:report --pool SPLIT_DEV SPLIT_HOLDOUT THOROUGH_DEV THOROUGH_HOLDOUT
 pnpm -s benchmark:report --csv CONTROL_DIR CANDIDATE_DIR OTHER_DIR > trials.csv
 ```
+
+With `--pool`, the report combines batches of fresh trials by profile before checking that task checksums, repetition counts and model settings match. It rejects duplicate trial IDs and review replays. CSV rows retain their original job names. Use separate reports for development and holdout when selecting a profile.
 
 Use the printed job directories, omitting the final `result.json`. The report checks each candidate against the first job. It shows mean reward, calls, commands, length stops, fraction of attempts with a follow-up, usage and cost. Profiles, output sizes and response caps may differ **between** jobs but must be uniform **within** each job. Vary one setting at a time. Missing counters stay blank in CSV. The export includes job IDs, trial IDs, settings and measurements, without prompts, command text or generated code.
 

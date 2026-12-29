@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
-import { compareJobs, loadJob, type Trial } from "./harbor-report.js";
+import { compareJobs, loadJob, poolProfiles, type Trial } from "./harbor-report.js";
 
 // Only export a fixed set of counters. Harbor's full trial results can include
 // absolute host paths, private command output and third-party logs.
@@ -33,11 +33,12 @@ function csvField(value: unknown) {
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { csv: { type: "boolean" } },
+    options: { csv: { type: "boolean" }, pool: { type: "boolean" } },
   });
-  const [control, ...others] = await Promise.all(positionals.map(loadJob));
+  const batches = await Promise.all(positionals.map(loadJob));
+  const [control, ...others] = values.pool ? poolProfiles(batches) : batches;
   if (!control || !others.length)
-    throw new Error("Usage: pnpm benchmark:report [--csv] CONTROL_DIR CANDIDATE_DIR ...");
+    throw new Error("Usage: pnpm benchmark:report [--csv] [--pool] CONTROL_DIR CANDIDATE_DIR ...");
 
   // Validate every comparison before printing even the first row.
   const jobs = [control, ...others];
@@ -47,7 +48,8 @@ async function main() {
     return;
   }
 
-  const rows = jobs.flatMap((job, index) =>
+  // Keep original job names in the CSV even when comparing pooled data.
+  const rows = batches.flatMap((job, index) =>
     job.map((trial) => row(basename(positionals[index]!), trial)),
   );
   const lines = [Object.keys(rows[0]!).join(",")];
