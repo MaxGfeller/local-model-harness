@@ -1,0 +1,1 @@
+Upgrade the offline package planner in /app. The greedy resolver installs incompatible versions and cannot rebuild cyclic workspaces. Implement a globally consistent lock, reproducible dependency-first build groups and incremental rebuilds. Follow SPEC.md, preserve the JS and command-line APIs, use Node built-ins only and run node --test plus your own checks.
