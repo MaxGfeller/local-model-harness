@@ -1,5 +1,7 @@
 # Small-model experiment log
 
+The [repository study](repos.md) tests how well the hard-project results transfer to eight upstream changes. It compares the two original profiles, tests predicted outputs and measures the cost of an extra compatibility review.
+
 The [hard project study](hard.md) compares initial guidance, bounded audits and Strands on longer tasks. Use `--profile thorough` for the combined approach.
 
 The [paired follow-up study](local-reviews.md) adds an eight-step recovery after a second cutoff. The results below document the earlier profile selection.

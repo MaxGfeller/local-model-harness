@@ -49,6 +49,8 @@ Conversations live in memory. Each turn allows 500 model steps by default. One s
 
 ### Agent profiles
 
+For changes to existing libraries, try **`--profile downstream`**. Glimmer predicts examples before editing, then checks the saved patch from a caller's perspective. The review uses up to eight remaining steps. Use `--profile matrix` for the same initial guidance without the extra review. We developed these profiles on the [repository benchmark](bench/experiments/repos.md). The default remains `split`.
+
 For larger implementation requests, try **`--profile thorough`**. It asks Glimmer to check representation and ordering assumptions up front. After the model finishes work, it gives the model up to eight remaining steps to test two risks against the saved code and repair demonstrated defects. The review uses the same approvals. It adds latency and tokens. See the [fresh runs and paired reviews](bench/experiments/hard.md).
 
 The default `split` profile resumes when the provider reports an output cutoff. The first retry checks what was saved. If that retry also hits the output limit and the turn has used Bash or a file-changing tool, the harness asks for one small write at a time and allows up to eight remaining steps. The prompt suggests a 500-token command target. The harness never replays partial commands. A cancellation, denial or model error suppresses recovery. Use `--profile recover` for a single retry or `--profile baseline` to turn recovery off.
@@ -70,13 +72,15 @@ Start Docker with Compose v2 and install [uv](https://docs.astral.sh/uv/). The d
 pnpm benchmark --list
 pnpm benchmark
 pnpm benchmark --suite hard --profile thorough
+pnpm benchmark --suite repos --list
+pnpm benchmark --suite repos --profile downstream --repeat 4 --workers 4
 pnpm benchmark --suite terminal
 pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 pnpm benchmark:compare bench-results/harbor/BEFORE bench-results/harbor/AFTER
 pnpm benchmark:report bench-results/harbor/CONTROL bench-results/harbor/A bench-results/harbor/B
 ```
 
-See the [hypotheses, trial data and decisions](bench/experiments/README.md). The [benchmark guide](bench/README.md) describes the prompts, scoring, public datasets and comparison workflow. The original 30 file-only tasks are available with `pnpm benchmark --suite full`.
+The [repository suite](bench/README.md#repository-changes) starts from eight pinned open-source checkouts and grades changes with later upstream tests. The [experiment log](bench/experiments/README.md) covers hypotheses, trial data and decisions. See the [benchmark guide](bench/README.md) for scoring, public datasets and comparisons. The original 30 file-only tasks are available with `pnpm benchmark --suite full`.
 
 Run `pnpm benchmark:budgets` for a [four-way response budget comparison](bench/README.md#compare-response-budgets) with loop detection. The default run uses 16 paid trials. The interactive terminal also warns when it sees repeating output or identical cycles of tool actions and results. Press Esc to stop a turn.
 

@@ -18,6 +18,8 @@ pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 
 ## Repository changes
 
+The [repository study](experiments/repos.md) compares `split` and `thorough` and tracks the follow-up experiments. The original holdout has now informed `downstream`. Reserve different projects for a new blind evaluation.
+
 `--suite repos` runs eight modifications to existing public packages. The [manifest](repos/tasks.json) fixes the repository, upstream revision, task request, submitted source paths and test modules. Each link below opens the upstream change **including its solution**. Keep those links out of the agent prompt.
 
 | Cohort | Task | Requested change |
@@ -38,6 +40,7 @@ pnpm benchmark --suite repos --cohort development --profile split --repeat 2 --w
 pnpm benchmark --suite repos --cohort development --profile thorough --repeat 2 --workers 4
 pnpm benchmark --suite repos --cohort holdout --profile split --repeat 2 --workers 4
 pnpm benchmark --suite repos --task commander --profile thorough
+pnpm benchmark --suite repos --profile downstream --repeat 4 --workers 4
 ```
 
 Without a cohort or task filter the runner selects all eight repositories. To compare profiles, use the same filters and repetition count and run `pnpm benchmark:report` on the job directories. Model calls are paid by default. Listing and oracle runs do not use a model. Use development results to choose any new policy before viewing the holdout. After using a holdout to make decisions, reserve new projects for subsequent confirmation.
@@ -255,6 +258,8 @@ Use `--profile NAME` or `HARNESS_PROFILE` for Harbor and `pnpm start`. Each prof
 
 | Profile | Tools | Behavior |
 | --- | --- | --- |
+| `matrix` | Standard | Ask for predicted outputs across input combinations and state transitions before implementation. Keep the cutoff recovery from `split`. |
+| `downstream` | Standard | Start like `matrix`. Use the same limits as `audit` to probe untested combinations, explicit defaults and inherited state through public APIs. |
 | `thorough` | Standard | Combine the initial guidance in `precision` with the one-time review in `audit`. Recommended for longer coding tasks with detailed requirements. |
 | `audit` | Standard | Start like `split`. After completion with Bash or file changes, ask for assertions against two risks in the saved code. Retain the conversation. Allow at most eight remaining steps. Skip after the second cutoff recovery, a denial, cancellation or fewer than two steps left. |
 | `precision` | Standard | Start like `split` with guidance to check representation boundaries, ordering and indirect effects. No final review. |
