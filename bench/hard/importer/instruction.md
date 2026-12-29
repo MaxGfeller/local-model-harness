@@ -1,0 +1,1 @@
+Finish the catalog reconciliation pipeline in /app. We ingest supplier CSV files larger than the heap. Implement the streaming parser, revision merge and atomic CLI publication in SPEC.md. Preserve the public async iterator and CLI. Use Node built-ins only, including node:sqlite if useful. Run node --test and check both successful and failed imports in the terminal.

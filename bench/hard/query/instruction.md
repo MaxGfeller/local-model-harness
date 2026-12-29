@@ -1,0 +1,1 @@
+Finish the offline analytics language in /app. Teams need reusable compiled queries with filters, left joins, aggregation, sorting and pagination. Implement the full grammar and semantics in SPEC.md for both the library and batch CLI. Avoid eval, Function and external dependencies. Preserve the input data. Run node --test plus targeted interaction and error checks.

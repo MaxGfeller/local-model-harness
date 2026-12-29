@@ -1,0 +1,15 @@
+# Catalog import v3
+
+Export async generator records(chunks) in csv.mjs. Input is an async iterable of Buffer chunks containing valid UTF-8. Yield arrays of unescaped strings as soon as records are complete. Do not read ahead to EOF. Ignore a single initial UTF-8 BOM. Preserve all other whitespace. Comma separates fields. A double-quoted field can contain commas, CR, LF and doubled double quotes. Quotes in an unquoted field, junk after a closing quote, incomplete quoted fields at EOF and bare CR outside quotes are syntax errors. CRLF or LF outside quotes ends a record. Accept a last row without a terminator. A trailing terminator adds no row. A blank record is [""]; empty input yields nothing. On syntax error throw an Error with code "csv" and record set to the 1-based logical record number, including any header. Handle chunk splits anywhere.
+
+node cli.mjs OUT INPUT... processes one or more input paths in order. "-" stands for stdin at most once. Files can have different column orders. Each begins with a header containing exactly id,rev,op,price,label once each, case sensitive. Data records must have five fields. Validate in this order even if a row will later be superseded.
+
+1. id matches [A-Za-z0-9_-]+. rev is a canonical nonnegative decimal integer of arbitrary length (no leading zeros except "0").
+2. op is put or delete. For put, price is nonnegative decimal money with a canonical integer part and optionally a dot and one or two fractional digits. No rounding. Keep arbitrary precision. Label is unrestricted. For delete both price and label must be empty.
+3. For each id retain the greatest numeric revision across all inputs. On ties the last row wins, including deletes. A higher revision can resurrect an id.
+
+On success replace OUT atomically with UTF-8 NDJSON for surviving puts in ascending ASCII id order. Each line is compact JSON with keys in order {"id":"a","rev":"2","cents":"105","label":"A"} followed by LF. Empty result means an empty file. Print exactly one JSON object and LF to stdout with numeric fields read (data rows across all sources), live (surviving ids), deleted (ids whose winning row deletes them), and string totalCents (sum of surviving prices).
+
+On the first error exit 2, no stdout, print one JSON object plus LF to stderr: {source,record,code}. Source is the 1-based input index. Code is "io" with record 0 for an unreadable input, "header" with record 1 for a missing or incorrect header, "csv" for malformed CSV or "row" for bad data. Syntax takes precedence within a record. Preserve any existing OUT, including on a late error. The output parent exists and is writable. OUT may also be an input. Remove all temporary artifacts on success and failure. Tests run with warnings disabled.
+
+Process 150,000 distinct keys, unsorted and with cross-file duplicates, on a 32 MiB JS heap. The entire import must finish within 35 seconds on one CPU. Individual records fit within 64 KiB. Do not rely on third-party modules, subprocesses or network access.
