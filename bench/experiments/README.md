@@ -1,5 +1,7 @@
 # Small-model experiment log
 
+The [paired follow-up study](local-reviews.md) adds an eight-step recovery after a second cutoff. The results below document the earlier profile selection.
+
 **Ship `recover` with standard output and the existing 4,096-token hosted limit.** A single continuation helped when per-call generation limits cut off edits. It consumes no extra calls unless the final stop reason is explicitly `length`. Keep `--profile baseline` for comparisons. Extra tools, context and verification strategies remain selectable in the [profile guide](../README.md#agent-profiles).
 
 Across 170 scored attempts on 13 distinct tasks, OpenRouter reported $1.0564 for the benchmark calls. All 1,014 calls reported Inworld. The [trial data](profiles.csv) covers the new experiments only. The [earlier output experiment](tool-output.md) covers another 62 attempts.
