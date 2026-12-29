@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { reviewRows, summary } from "../bench/decisions/review-report.js";
 import { planReview, reviewState, type Snapshot } from "../bench/decisions/review.js";
 
 const snapshot: Snapshot = {
@@ -61,4 +62,41 @@ test("tuned gate preserves the raw Strands verdict at the lower decision boundar
   assert.equal(decision.choice, "sufficient");
   assert.equal(decision.reminder, (await planReview("always", snapshot, 9)).reminder);
   await assert.rejects(planReview("tuned", snapshot, 9, answer("sufficient")), /Missing/);
+});
+
+function trials(reviewed: boolean) {
+  return Array.from({ length: 8 }, (_, i) => ({
+    task_name: "task-" + i,
+    task_checksum: "sum-" + i,
+    agent_info: { name: "local-model-harness", model_info: { name: "glimmer", provider: "openrouter" } },
+    agent_result: { metadata: {
+      maxSteps: 500, maxOutputTokens: 4096, elapsedMs: 1500, commands: 1,
+      calls: Number(reviewed), output: 100, uncached: 40, usd: null,
+      review: { policy: "weak", reminder: reviewed ? "verify" : undefined },
+    } },
+    verifier_result: { rewards: { reward: Number(i > 0) } },
+    reward_valid: true, exception_info: null,
+  }));
+}
+
+test("paired summaries preserve both directions and missing costs", () => {
+  const after = trials(true);
+  after[0]!.verifier_result.rewards.reward = 1;
+  after[1]!.verifier_result.rewards.reward = 0;
+  const records = reviewRows("1", "weak", trials(false), after.reverse());
+  const reports = summary([...records, ...records.map(r => ({ ...r, limit: 2048 }))]);
+  assert.equal(reports.length, 2);
+  assert.equal(reports[0]!.gains, 1);
+  assert.equal(reports[0]!.losses, 1);
+  assert.equal(reports[0]!.extraUsd, undefined);
+  assert.equal(reports[0]!.extraOutput, 800);
+});
+
+test("skipping a restored solution cannot silently change its score or spend tokens", () => {
+  const after = trials(false);
+  assert.equal(reviewRows("1", "weak", trials(false), after)[0]!.extraUsd, 0);
+  after[0]!.verifier_result.rewards.reward = 1;
+  assert.throws(() => reviewRows("1", "weak", trials(false), after), /did not reproduce/);
+  after[0]!.agent_result.metadata.calls = 1;
+  assert.throws(() => reviewRows("1", "weak", trials(false), after), /call count/);
 });

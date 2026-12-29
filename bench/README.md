@@ -15,6 +15,33 @@ pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 
 `--list` and `--help` work offline. For public suites, `--list` prints the versioned registry ID. **Omitting `--task` runs the entire selected suite**. Add repeated `--task` flags to select a subset and `--repeat 3` for three fresh attempts per task. Harbor runs one trial at a time. `--oracle` runs task authors' reference solutions without model calls where provided.
 
+## Pair Glimmer reviews on identical solutions
+
+`pnpm benchmark:review` runs the six local projects and two local terminal tasks with the standard `recover` profile, OpenRouter Glimmer via Inworld, and four concurrent Harbor workers. It uses paid inference for the original attempts and any follow-up calls. Run Ollama with `strands-decider` installed and its local `/v1/systemone` endpoint available for the judged policies.
+
+```sh
+# Choose unused round numbers. Each round runs every task once per policy.
+pnpm benchmark:review --round 101 --round 102
+pnpm benchmark:review --round 103 --limit 2048
+# Offline summary and CSV with one row per original and review pair.
+pnpm benchmark:review --summary --round 101 --round 102
+pnpm -s benchmark:review --report --round 101 --round 102 > bench-results/pairs.csv
+```
+
+The worker saves the final `/app` tree and conversation without reasoning before Harbor installs the verifier. Each policy restores that solution in a fresh container and receives the same original conversation. The worker can spend up to eight remaining steps on one extra pass. It skips incomplete attempts and attempts with fewer than two steps left. No verifier output goes to Glimmer or Strands. Temporary files outside `/app`, processes and the original clock are not restored.
+
+| Policy | Action |
+| --- | --- |
+| `control` | Restore and grade unchanged, with no model calls. |
+| `always` | Request one generic counterexample search with executable checks. |
+| `weak` | Ask Strands whether recent checks justify that review. Follow the winning choice. |
+| `route` | Ask Strands to choose a grammar, differential, sequence or integration check. |
+| `tuned` | Use the same question as `weak` and review at a score of 0.30 or above. |
+
+By default the runner captures and runs all policies. Specify one or more `--policy` flags to run missing policies against an existing capture, or to select reports. Replays use the original response limit. The report checks task checksums, model, route, limits and unchanged scores for skipped reviews. Compare `initial` and `final` for each pair. Add `extraOutput`, `extraUncached`, `extraUsd` and `extraMs` to the original counters for that policy. Judge latency is included in `extraMs`. A blank usage counter is unknown. Count the shared original only once when totaling the experiment bill.
+
+**Keep the raw artifacts private.** The ignored `bench-results/local-study` folder includes source archives, tool inputs and outputs, user requests and model answers. Only restore trusted local study checkpoints. This runner requires the local Node task layout and does not run public benchmarks.
+
 ## Evaluate local decision models
 
 This experiment runs on the host through Ollama at `127.0.0.1:11434`. It uses neither Docker nor a paid provider. The judges cannot execute commands or interrupt the coding agent. Use an Ollama version with the `/v1/systemone` endpoint and support for the selected models. The measured runs used Ollama 0.40.25 on Apple silicon.
