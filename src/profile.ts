@@ -21,6 +21,7 @@ export const settings = {
   crosscheck: { tools: "standard", prompt: "crosscheck", preload: false },
   literal: { tools: "standard", prompt: "literal", preload: false },
   lifecycle: { tools: "standard", prompt: "lifecycle", preload: false },
+  downstream: { tools: "standard", prompt: "matrix", preload: false },
   matrix: { tools: "standard", prompt: "matrix", preload: false },
   audit: { tools: "standard", prompt: "standard", preload: false },
   thorough: { tools: "standard", prompt: "precision", preload: false },
@@ -33,7 +34,7 @@ export type Profile = keyof typeof settings;
 export const profiles = Object.keys(settings) as Profile[];
 
 export function auditsChanges(variant: Profile) {
-  return variant === "audit" || variant === "thorough";
+  return variant === "audit" || variant === "thorough" || variant === "downstream";
 }
 
 export function splitsWrites(variant: Profile) {

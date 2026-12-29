@@ -58,6 +58,15 @@ export const auditReminder = [
   "Fix only demonstrated defects. Re-run checks, then summarize briefly.",
 ].join(" ");
 
+// Retain the conversation, but check a new prediction from the caller's
+// perspective so the review can catch assumptions shared by earlier tests.
+const downstreamReminder = [
+  "Review your saved changes as a downstream user. From the request, predict a result your previous checks did not cover.",
+  "Test combinations across public entry points. Where applicable, compare implicit defaults to explicitly passing the default, true or false, then changing and restoring a setting.",
+  "Check inherited behavior. For copying or persistence, round-trip a subclass with both ordinary and slotted attributes.",
+  "Use executable assertions and short timeouts for probes. Repair only demonstrated defects. Recheck and summarize.",
+].join(" ");
+
 export const splitReminder =
   "Two replies were cut off. Use the next tool call to save ONE small self-contained part now. " +
   "Keep every command under 500 tokens. Build up the solution across commands, then test and finish briefly.";
@@ -72,7 +81,8 @@ function continuation(
   if (evidence.auditing) return;
   if (auditsChanges(variant) && evidence.worked && result === "complete" && evidence.continuations < 2) {
     evidence.auditing = true;
-    return { maxSteps: Math.min(remaining, 8), reminder: auditReminder };
+    const reminder = variant === "downstream" ? downstreamReminder : auditReminder;
+    return { maxSteps: Math.min(remaining, 8), reminder };
   }
   const first = !evidence.reminded;
   if (recoversCutoff(variant) && result === "stopped" && reason === "length") {

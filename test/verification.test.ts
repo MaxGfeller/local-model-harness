@@ -403,3 +403,18 @@ test("repository profiles keep the split tools and skip the extra audit", async 
     assert.equal(model.doStreamCalls.length, 2);
   }
 });
+
+test("downstream adds one caller-focused review to the matrix prompt", async () => {
+  const model = scripted(["bash", "", "bash", ""]);
+  const run = async () => ({ exitCode: 0, stdout: "patched", stderr: "" });
+  const session = createTerminalSession(model, run, 4, "downstream");
+  const initial = createTerminalSession(model, run, 4, "matrix");
+  assert.equal(session.agent.systemPrompt, initial.agent.systemPrompt);
+  const evidence = new Evidence();
+  for await (const event of sendTurn(session, "Update the API", evidence, undefined, "downstream")) {
+    if (event.type === "error") throw event.error;
+  }
+  assert.equal(evidence.continuations, 1);
+  assert.equal(model.doStreamCalls.length, 4);
+  assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /Update the API.*patched.*downstream user/);
+});
