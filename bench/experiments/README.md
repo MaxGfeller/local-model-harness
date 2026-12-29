@@ -1,5 +1,7 @@
 # Small-model experiment log
 
+The [hard project study](hard.md) compares initial guidance, bounded audits and Strands on longer tasks. Use `--profile thorough` for the combined approach.
+
 The [paired follow-up study](local-reviews.md) adds an eight-step recovery after a second cutoff. The results below document the earlier profile selection.
 
 **Ship `recover` with standard output and the existing 4,096-token hosted limit.** A single continuation helped when per-call generation limits cut off edits. It consumes no extra calls unless the final stop reason is explicitly `length`. Keep `--profile baseline` for comparisons. Extra tools, context and verification strategies remain selectable in the [profile guide](../README.md#agent-profiles).

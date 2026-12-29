@@ -30,14 +30,14 @@ Each project starts in a fresh, offline Node 22 container. The agent sees one re
 pnpm benchmark --suite hard --list
 pnpm benchmark --suite hard --oracle
 pnpm benchmark --suite hard --profile split --repeat 4
-pnpm benchmark --suite hard --profile audit --repeat 4
+pnpm benchmark --suite hard --profile thorough --repeat 4
 ```
 
 The oracle runs the checked-in solutions. The last two commands each run 16 paid attempts. The [experiment log](experiments/hard.md) separates fresh runs from reviews on identical saved code.
 
 ## Pair Glimmer reviews on identical solutions
 
-`pnpm benchmark:review` runs the six local projects and two local terminal tasks by default, or the four larger projects with `--suite hard`, with the standard `recover` profile, OpenRouter Glimmer via Inworld, and four concurrent Harbor workers. It uses paid inference for the original attempts and any follow-up calls. Run Ollama with `strands-decider` installed and its local `/v1/systemone` endpoint available for the judged policies.
+`pnpm benchmark:review` runs the six local projects and two local terminal tasks by default. Specify `--suite hard` for the four larger projects. Both use the `recover` profile, OpenRouter Glimmer via Inworld and four concurrent Harbor workers. It uses paid inference for the original attempts and any follow-up calls. Run Ollama with `strands-decider` installed and its local `/v1/systemone` endpoint available for the judged policies.
 
 ```sh
 # Choose unused round numbers. Each round runs every task once per policy.
@@ -221,6 +221,9 @@ Use `--profile NAME` or `HARNESS_PROFILE` for Harbor and `pnpm start`. Each prof
 
 | Profile | Tools | Behavior |
 | --- | --- | --- |
+| `thorough` | Standard | Combine the initial guidance in `precision` with the one-time review in `audit`. Recommended for longer coding tasks with detailed requirements. |
+| `audit` | Standard | Start like `split`. After completion with Bash or file changes, ask for assertions against two risks in the saved code. Retain the conversation. Allow at most eight remaining steps. Skip after the second cutoff recovery, a denial, cancellation or fewer than two steps left. |
+| `precision` | Standard | Start like `split` with guidance to check representation boundaries, ordering and indirect effects. No final review. |
 | `split` (default) | Standard | As in `recover`, with a final small-write attempt capped at eight remaining steps after a second explicit length stop in a turn with Bash or file changes. |
 | `recover` | Standard | After an explicit length stop, use the remaining steps for one continuation with shorter calls. |
 | `baseline` | Standard | Original control with no follow-up. |

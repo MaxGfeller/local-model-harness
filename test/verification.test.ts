@@ -368,3 +368,20 @@ test("audit respects denial and cancellation before sending a second request", a
     assert.equal(model.doStreamCalls.length, 2);
   }
 });
+
+test("thorough combines the initial precision prompt with exactly one audit", async () => {
+  for (const variant of ["precision", "thorough"] as const) {
+    const model = scripted(["bash", "", ""]);
+    const run = async () => ({ exitCode: 0, stdout: "saved", stderr: "" });
+    const session = createTerminalSession(model, run, 4, variant);
+    assert.match(session.agent.systemPrompt!, /representation boundaries/);
+    assert.match(createSession(".", model, () => false, 4, variant).agent.systemPrompt!, /representation boundaries/);
+    const evidence = new Evidence();
+    for await (const event of sendTurn(session, "Implement", evidence, undefined, variant)) {
+      if (event.type === "error") throw event.error;
+    }
+    assert.equal(evidence.auditing, variant === "thorough");
+    assert.equal(model.doStreamCalls.length, variant === "thorough" ? 3 : 2);
+    if (evidence.auditing) assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /Audit the saved solution/);
+  }
+});
