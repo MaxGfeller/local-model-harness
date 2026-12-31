@@ -62,7 +62,9 @@ In T3 Code or the terminal, try “Use webSearch to find the official ACP docume
 
 **Web research sends data outside your machine even with local Ollama.** In Supervised mode, T3 Code may label the prompt **File read approval** and show “Searched” before the request runs. Review the query or URL before approving. Keep secrets, private code and signed URLs out of requests. Page contents and search results enter the conversation, including saved ACP history. The two tools use Exa's hosted MCP service directly and require no T3 Code plugin.
 
-Exa offers rate-limited access without a key. Optionally set `EXA_API_KEY` in the process environment or the T3 provider's environment to use your account. Account charges may apply. Set `HARNESS_WEB=off` to remove both tools from new sessions. This does not restrict network access through Bash.
+Exa offers rate-limited access without a key. To use your account in both the terminal and T3 Code, set `EXA_API_KEY` in `~/.local-model-harness/.env` on the machine running the harness. Keep the file private (`chmod 600`). A key in the process environment takes precedence. The harness reads the file on each approved request and ignores the workspace's `.env` for Exa. Account charges may apply.
+
+Set `HARNESS_WEB=off` to remove both tools from new sessions. This does not restrict network access through Bash.
 
 ## Work with the agent
 

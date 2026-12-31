@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { tool } from "ai";
 import { z } from "zod";
@@ -22,13 +26,28 @@ const responseSchema = z.object({
   isError: z.boolean().optional(),
 });
 
+// T3 launches the harness in the selected workspace. Never load credentials
+// from that project or export the user's settings to child processes.
+async function exaKey() {
+  const override = process.env.EXA_API_KEY?.trim();
+  if (override) return override;
+  try {
+    const config = await readFile(join(homedir(), ".local-model-harness", ".env"), "utf8");
+    return parseEnv(config).EXA_API_KEY?.trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw new Error("Could not read ~/.local-model-harness/.env.");
+  }
+}
+
 // Connect only after approval. Never forward model context, tool definitions
 // from the client, or provider error bodies to the other side.
 async function exa(name: "web_search_exa" | "web_fetch_exa", args: object, abort?: AbortSignal) {
   abort?.throwIfAborted();
   const timeout = AbortSignal.timeout(30_000);
   const signal = abort ? AbortSignal.any([abort, timeout]) : timeout;
-  const key = process.env.EXA_API_KEY?.trim();
+  const key = await exaKey();
+  signal.throwIfAborted();
   try {
     const client = await createMCPClient({
       clientName: "local-model-harness",

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { asSchema } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
@@ -8,6 +11,20 @@ import { createWebTools } from "../src/web.js";
 
 const options = { toolCallId: "test", messages: [] };
 const url = "https://example.com/guide";
+
+async function isolateHome(t: TestContext) {
+  const home = await mkdtemp(join(tmpdir(), "harness-web-"));
+  const previous = { HOME: process.env.HOME, EXA_API_KEY: process.env.EXA_API_KEY };
+  process.env.HOME = home;
+  delete process.env.EXA_API_KEY;
+  t.after(async () => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await rm(home, { recursive: true, force: true });
+  });
+}
 
 test("web tools are interactive only and terminal approval identifies each request", async t => {
   const old = process.env.HARNESS_WEB;
@@ -66,13 +83,29 @@ function mockExa(t: TestContext, reply: (name: string) => string, isError = fals
   return { calls, requests };
 }
 
+test("Exa reads the user key per call and gives the process environment priority", async t => {
+  await isolateHome(t);
+  const { requests } = mockExa(t, () => "result");
+  const { webFetch } = createWebTools();
+  async function check(expected: string | null) {
+    requests.length = 0;
+    await webFetch.execute!({ url }, options);
+    assert.ok(requests.length > 0);
+    assert.ok(requests.every(request => request.key === expected));
+  }
+  await check(null);
+  const dir = join(homedir(), ".local-model-harness");
+  await mkdir(dir);
+  await writeFile(join(dir, ".env"), 'EXA_API_KEY="user-key"\n', { mode: 0o600 });
+  await check("user-key");
+  assert.equal(process.env.EXA_API_KEY, undefined);
+  process.env.EXA_API_KEY = "override";
+  await check("override");
+});
+
 test("Exa sends only approved arguments, bounds each hit and preserves page continuations", async t => {
-  const old = process.env.EXA_API_KEY;
+  await isolateHome(t);
   process.env.EXA_API_KEY = "test-only-key";
-  t.after(() => {
-    if (old === undefined) delete process.env.EXA_API_KEY;
-    else process.env.EXA_API_KEY = old;
-  });
   const { calls, requests } = mockExa(t, name => name === "web_search_exa"
     ? [1, 2, 3, 4].map(i => "Title: Doc\nURL: " + url + i + "\n" + "x".repeat(3000)).join("\n\n---\n\n")
     : "# Doc\n[Showing characters 15 to 201. Call web_fetch_exa with this URL and offset=201 to read more.]");
@@ -110,6 +143,7 @@ test("invalid URLs, offsets and empty searches fail validation without a request
 });
 
 test("Exa rate limits and provider errors cannot leak response bodies", async t => {
+  await isolateHome(t);
   mockExa(t, name => name === "web_search_exa" ? "rate limit: private" : "bad response: private", true);
   const { webSearch, webFetch } = createWebTools();
   await assert.rejects(async () => webSearch.execute!({ query: "docs" }, options),
@@ -119,6 +153,7 @@ test("Exa rate limits and provider errors cannot leak response bodies", async t 
 });
 
 test("stopping a turn aborts Exa initialization", { timeout: 3000 }, async t => {
+  await isolateHome(t);
   const controller = new AbortController();
   let started!: () => void;
   const pending = new Promise<void>(resolve => { started = resolve; });
