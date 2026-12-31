@@ -40,10 +40,11 @@ interface LocalStudy {
   name: string;
   policy: string;
   source?: string;
+  afterReview?: boolean;
 }
 
 export async function runHarbor(dataset: string, options: Options, samples: number, study?: LocalStudy) {
-  if (study && ((dataset !== "projects" && dataset !== "bench/hard") || samples !== 1 || options.oracle || options.task)) {
+  if (study && (!["projects", "bench/hard", "coding"].includes(dataset) || samples !== 1 || options.oracle || options.task)) {
     throw new Error("Paired reviews require one run of each local task.");
   }
   if (options.compare || options.resume || options.timeout) {
@@ -111,6 +112,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
       ...process.env,
       HARNESS_LOCAL_STUDY: study?.policy,
       HARNESS_LOCAL_SOURCE: study?.source,
+      HARNESS_AFTER_REVIEW: study?.afterReview ? "1" : undefined,
       HARNESS_LOCAL_TRACE: study || includesRepositories ? "1" : undefined,
       PYTHONPATH: process.cwd(),
       PYTHONDONTWRITEBYTECODE: "1",

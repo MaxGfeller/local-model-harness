@@ -107,7 +107,7 @@ try {
   const events = review
     ? review.reminder ? session.send(review.reminder) : []
     : sendTurn(session, instruction, evidence, undefined, {
-        captureBeforeReview: !!process.env.HARNESS_SAVE_SESSION,
+        captureBeforeReview: !!process.env.HARNESS_SAVE_SESSION && !process.env.HARNESS_AFTER_REVIEW,
         recoveryModel,
       });
   for await (const event of events) {
@@ -138,6 +138,7 @@ try {
 if (process.env.HARNESS_SAVE_SESSION && !error) {
   writeFileSync(process.env.HARNESS_SAVE_SESSION, JSON.stringify({
     instruction, result, steps: calls.length,
+    reviewed: evidence.auditing,
     messages: session.messages.map(message => message.role === "assistant" && Array.isArray(message.content)
       ? { role: message.role, content: message.content.filter(part => part.type !== "reasoning") }
       : message),

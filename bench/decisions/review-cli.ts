@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { codingIds } from "../coding.js";
 import { runHarbor } from "../harbor.js";
 import { loadJob } from "../harbor-report.js";
 import { csv } from "./export.js";
@@ -10,6 +11,7 @@ import { auditPolicies, loadSnapshot, planReview, policies, rescuePolicies } fro
 const { values } = parseArgs({ options: {
   suite: { type: "string", default: "local" },
   "capture-only": { type: "boolean" },
+  "after-review": { type: "boolean" },
   shadow: { type: "boolean" },
   round: { type: "string", multiple: true },
   policy: { type: "string", multiple: true },
@@ -21,7 +23,8 @@ const { values } = parseArgs({ options: {
 if (values.help) {
   console.log(`pnpm benchmark:review --round N [--round M ...] [--limit 4096]
   Capture original attempts and regrade each restored workspace.
-  --suite local|hard  Original eight tasks or four longer projects
+  --suite local|hard|coding  Eight original tasks, four hard projects or all 20 tasks
+  --after-review  Capture the complete live turn and measure a further review on its saved work
   --shadow        Ask local Strands about existing captures without executing any review
   --capture-only  Save initial solutions for later --policy runs
   Defaults to control, always, weak, route and tuned. OpenRouter calls are paid.
@@ -36,9 +39,13 @@ if (values.help) {
   process.exit(0);
 }
 
-if (!["local", "hard"].includes(values.suite)) throw new Error("Use --suite local or hard.");
+if (!["local", "hard", "coding"].includes(values.suite)) throw new Error("Use --suite local, hard or coding.");
 const hard = values.suite === "hard";
-const root = "bench-results/" + values.suite + "-study";
+const coding = values.suite === "coding";
+const count = coding ? (await codingIds()).length : hard ? 4 : 8;
+const dataset = coding ? "coding" : hard ? "bench/hard" : "projects";
+const afterReview = values["after-review"];
+const root = "bench-results/" + values.suite + (afterReview ? "-after" : "") + "-study";
 const rounds = values.round ?? [];
 const selected = values.policy ?? policies;
 if (!rounds.length || rounds.some(n => !/^[1-9]\d*$/.test(n))) throw new Error("Use --round N (positive integer).");
@@ -58,7 +65,7 @@ if (values.shadow) {
   for (const round of rounds) {
     const source = join(root, "base" + round);
     const ids = readdirSync(source).filter(name => /^[a-z0-9-]+__[a-zA-Z0-9_-]+$/.test(name)).sort();
-    if (ids.length !== (hard ? 4 : 8)) throw new Error("Incomplete capture: " + source);
+    if (ids.length !== count) throw new Error("Incomplete capture: " + source);
     for (const trial of ids) {
       const snapshot = loadSnapshot(join(source, trial, "agent/session.json"));
       const result = await planReview("weak", snapshot, 500 - snapshot.steps);
@@ -77,10 +84,10 @@ for (const round of rounds) {
   const source = join(root, "base" + round);
   async function run(name: string, policy: string, limit: string) {
     if (existsSync(join(root, name))) throw new Error("Job already exists: " + name);
-    await runHarbor(hard ? "bench/hard" : "projects", {
+    await runHarbor(dataset, {
       provider: "openrouter", route: "inworld", "tool-output": "standard",
       "max-output-tokens": limit, "max-steps": "500",
-    }, 1, { root, name, policy, source: policy === "capture" ? undefined : source });
+    }, 1, { root, name, policy, afterReview, source: policy === "capture" ? undefined : source });
     if (process.exitCode) throw new Error("Harbor failed: " + name);
   }
   if (!offline && !values.policy) await run("base" + round, "capture", values.limit);
@@ -92,7 +99,7 @@ for (const round of rounds) {
   for (const policy of selected) {
     const name = policy + round;
     if (!offline) await run(name, policy, String(before[0]!.agent_result.metadata.maxOutputTokens));
-    records.push(...reviewRows(round, policy, before, await loadJob(join(root, name)), hard ? 4 : 8));
+    records.push(...reviewRows(round, policy, before, await loadJob(join(root, name)), count));
   }
 }
 if (values.report) console.log(csv(records));
