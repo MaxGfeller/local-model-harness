@@ -163,3 +163,11 @@ test("a review cap is distinct from an unfinished implementation or spent turn",
   assert.equal((await planReview("audit", capped, 1)).reminder, undefined);
   assert.equal((await planReview("audit", { ...capped, result: "stopped" }, 8)).reminder, undefined);
 });
+
+test("the second check keeps history and requires an independent prediction", async () => {
+  const result = await planReview("challenge", snapshot, 8);
+  assert.match(result.reminder!, /existing callers/);
+  assert.match(result.reminder!, /independently predicted/);
+  assert.ok(!result.freshContext);
+  assert.equal((await planReview("challenge", snapshot, 1)).reminder, undefined);
+});

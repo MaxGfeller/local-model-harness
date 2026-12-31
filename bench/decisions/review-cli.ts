@@ -31,6 +31,7 @@ if (values.help) {
   --policy NAME   Run only named reviews on existing captures (repeatable)
   --policy audit|independent  Review with the same checklist, with or without prior messages
   --policy adaptive|paired  Challenge one assumption or check both implementation and caller risks
+  --policy challenge   Derive expected results from specifications and existing callers
   --policy compact     Repeat adaptive with shortened older successful Bash output
   --policy interactions  Add interacting rules and direct test exit checks to the audit
   --policy split|salvage  Compare fixed and Strands recovery after two cutoffs

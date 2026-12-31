@@ -26,7 +26,7 @@ export function loadSnapshot(path: string): Snapshot {
 }
 
 export const policies = ["control", "always", "weak", "route", "tuned"] as const;
-export const auditPolicies = ["audit", "independent", "interactions", "adaptive", "paired", "compact"] as const;
+export const auditPolicies = ["audit", "independent", "interactions", "adaptive", "paired", "compact", "challenge"] as const;
 export const rescuePolicies = ["split", "salvage"] as const;
 
 const auditReminder = [
@@ -117,6 +117,15 @@ const pairedReminder = [
   "Only fix demonstrated defects. Recheck and summarize briefly.",
 ].join(" ");
 
+// Derive expected behavior from an external reference before looking at
+// model-written tests, which can restate the very assumption being checked.
+const challengeReminder = [
+  "Do a final independent check of the saved solution. Derive expected behavior from the original request, referenced specifications and existing callers.",
+  "Choose two risks your own tests could have assumed away. Check how behavior changes across public entry points, implicit versus explicit defaults, inherited state or round trips where relevant.",
+  "Check representation boundaries such as units, byte offsets, ordering and legal names. Use short executable assertions with independently predicted results.",
+  "Fix only demonstrated defects. Rerun the affected checks and summarize briefly.",
+].join(" ");
+
 // Hold the eight-step allowance fixed to isolate the instruction change.
 const interactionReminder = [
   auditReminder,
@@ -136,6 +145,7 @@ export async function planReview(policy: string, snapshot: Snapshot, steps: numb
     const reviewLimit = snapshot.reviewed && snapshot.result === "max_steps";
     if (snapshot.result !== "complete" && !reviewLimit) return { policy };
   }
+  if (policy === "challenge") return { policy, reminder: challengeReminder };
   if (policy === "compact") return { policy, reminder: reviewReminder, compactHistory: true };
   if (policy === "adaptive") return { policy, reminder: reviewReminder };
   if (policy === "paired") return { policy, reminder: pairedReminder };
