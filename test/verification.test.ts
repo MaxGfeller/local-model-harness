@@ -458,3 +458,16 @@ test("adaptive distinguishes a timeout and a repeated failure from command outpu
   assert.match(outputs[2]?.hint ?? "", /timeout/);
   assert.deepEqual(outputs.map(o => o.stderr), ["original", "original", "original"]);
 });
+
+test("hybrid isolates the original checklist after a general opening", async () => {
+  const model = scripted(["bash", "", ""]);
+  const session = createTerminalSession(model, async () => ({
+    exitCode: 0, stdout: "", stderr: "",
+  }), 8, "hybrid");
+  assert.match(session.agent.systemPrompt!, /predict concrete/);
+  assert.doesNotMatch(session.agent.systemPrompt!, /units, precision/);
+  for await (const event of sendTurn(session, "Work", new Evidence(), undefined, "hybrid")) {
+    if (event.type === "error") throw event.error;
+  }
+  assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /at least two different risks/);
+});
