@@ -4,7 +4,7 @@ import { coverageTool, planTool } from "./criteria.js";
 import { bashTool, hostBash, type RunCommand } from "./bash.js";
 import { createContainerTools } from "./container-tools.js";
 import { checkInstructions, verificationTool } from "./verification.js";
-import { profile, settings, type FixtureProfile, type Profile } from "./profile.js";
+import { profile, settings, type Profile } from "./profile.js";
 import { toolOutput } from "./tool-output.js";
 import { createWorkspaceTools, searchTool } from "./workspace.js";
 
@@ -73,16 +73,13 @@ export function createFixtureSession(
   model: LanguageModel,
   maxSteps = stepLimit(),
   mode = toolOutput(),
-  variant: FixtureProfile = "baseline",
 ) {
-  const extras = prompts[settings[variant].prompt];
   return session(
     model,
     createWorkspaceTools(directory, mode),
     () => true,
     maxSteps,
-    "Use relative paths. List files to orient yourself. Only file tools are available in this fixture." +
-      (extras ? "\n" + extras + " Check by tracing the saved code. You cannot run commands here." : ""),
+    "Use relative paths. List files to orient yourself. Only file tools are available in this fixture.",
   );
 }
 

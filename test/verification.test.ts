@@ -436,11 +436,10 @@ test("adaptive reviews work once with the same tools and history, and skips chat
 test("file-only profiles keep legacy defaults and never grant a shell", () => {
   assert.equal(fixtureProfile(), "baseline");
   assert.throws(() => fixtureProfile("tools"), /File-only/);
-  for (const name of ["baseline", "split", "adaptive"]) {
-    const session = createFixtureSession(".", scripted([]), 8, "standard", fixtureProfile(name));
-    assert.equal(session.agent.tools?.bash, undefined);
-    assert.equal(session.agent.systemPrompt!.includes("predict concrete"), name === "adaptive");
-  }
+  assert.equal(fixtureProfile("adaptive"), "adaptive");
+  const session = createFixtureSession(".", scripted([]));
+  assert.equal(session.agent.tools?.bash, undefined);
+  assert.doesNotMatch(session.agent.systemPrompt!, /predict concrete/);
 });
 
 test("checked skips review only for a fully covered plan on the saved work", async () => {

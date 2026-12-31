@@ -59,8 +59,10 @@ export async function runTask(task: Task, config: Config) {
       metadataExtractor: measure(calls),
     });
     // Approval is automatic only inside this disposable, fixture-only workspace.
-    const variant = config.profile ?? "baseline";
-    const session = createFixtureSession(root, model, config.maxSteps, config.toolOutput, variant);
+    // There is no execution tool and the hidden grader must stay hidden.
+    // Retain recovery but skip a review that cannot exercise the saved code.
+    const variant = config.profile === "adaptive" ? "split" : config.profile ?? "baseline";
+    const session = createFixtureSession(root, model, config.maxSteps, config.toolOutput);
     const start = performance.now();
     const elapsed = () => Math.round(performance.now() - start);
     const signal = AbortSignal.timeout(config.timeoutSeconds * 1000);
