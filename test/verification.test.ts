@@ -463,3 +463,16 @@ test("adaptive uses the user's contract reference, never a tool's suggested rout
     assert.match(reminder, expected === "caller" ? /counterexample/ : /at least two different risks/);
   }
 });
+
+test("caller keeps the same opening but uses the caller review even for specifications", async () => {
+  const model = scripted(["bash", "", ""]);
+  const run = async () => ({ exitCode: 0, stdout: "", stderr: "" });
+  const session = createTerminalSession(model, run, 10, "caller");
+  assert.equal(session.agent.systemPrompt, createTerminalSession(model, run, 10, "adaptive").agent.systemPrompt);
+  const evidence = new Evidence();
+  for await (const event of sendTurn(session, "Follow the spec in docs/plan.md", evidence, undefined, "caller")) {
+    if (event.type === "error") throw event.error;
+  }
+  assert.equal(evidence.reviewKind, "caller");
+  assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt.at(-1)), /counterexample/);
+});

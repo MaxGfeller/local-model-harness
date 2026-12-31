@@ -85,7 +85,7 @@ function referencesContract(request: string) {
 }
 
 function reviewKind(variant: Profile, request: string) {
-  if (variant === "adaptive" && !referencesContract(request)) return "caller";
+  if (variant === "caller" || (variant === "adaptive" && !referencesContract(request))) return "caller";
   return variant === "downstream" ? "downstream" : "specification";
 }
 
