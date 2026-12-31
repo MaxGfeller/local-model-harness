@@ -7,6 +7,7 @@ import { defaultProfile, fixtureProfile, profiles } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, outputLimit, parseProvider } from "../src/model.js";
+import { codingIds } from "./coding.js";
 import { repositoryIds } from "./repos/export.js";
 import { datasets, runHarbor } from "./harbor.js";
 import { marathon } from "./marathon.js";
@@ -47,6 +48,7 @@ async function main() {
   });
   if (values.help)
     return console.log(`pnpm benchmark [--suite NAME] [--task NAME ...]
+  --suite coding            All twenty local Harbor tasks, including upstream changes
   --suite projects          Six single-request Harbor tasks (default)
   --suite full|quick|long|marathon   Original file-only benchmarks
   --suite terminal          Local Docker tasks using Harbor
@@ -81,10 +83,11 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
     if (!dataset) throw new Error("--workers requires a Harbor suite.");
     positive(values.workers);
   }
+  if (dataset === "coding") values.task = await codingIds(values.task);
   if (dataset === "repos") values.task = await repositoryIds(values.cohort, values.task);
   if (dataset) {
     if (values.list) {
-      if (dataset === "repos") return console.log(values.task!.join("\n"));
+      if (dataset === "repos" || dataset === "coding") return console.log(values.task!.join("\n"));
       if (dataset === "projects")
         return console.log([...projects.map((p) => p.name), "warehouse"].join("\n"));
       if (dataset === "bench/tasks" || dataset === "bench/hard") return console.log((await readdir(dataset)).join("\n"));

@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp } from "node:fs/promises";
+import { exportCoding } from "./coding.js";
 import { exportProjects } from "./export-projects.js";
 import { exportRepositories } from "./repos/export.js";
 import { profile } from "../src/profile.js";
@@ -9,6 +10,7 @@ import { defaultModel, parseProvider, openRouterKey, outputLimit } from "../src/
 
 export const datasets = new Map([
   ["projects", "projects"],
+  ["coding", "coding"],
   ["terminal", "bench/tasks"],
   ["hard", "bench/hard"],
   ["repos", "repos"],
@@ -64,12 +66,13 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
   const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
     encoding: "utf8",
   }).trim();
-  const repos = dataset === "repos";
-  const local = repos || dataset === "bench/tasks" || dataset === "projects" || dataset === "bench/hard";
-  if (repos) {
+  const includesRepositories = dataset === "repos" || dataset === "coding";
+  const local = includesRepositories || dataset === "bench/tasks" || dataset === "projects" || dataset === "bench/hard";
+  if (includesRepositories) {
     await mkdir("bench-results", { recursive: true });
-    dataset = await mkdtemp("bench-results/repositories-");
-    await exportRepositories(dataset, options.task);
+    const prepare = dataset === "coding" ? exportCoding : exportRepositories;
+    dataset = await mkdtemp(dataset === "coding" ? "bench-results/coding-" : "bench-results/repositories-");
+    await prepare(dataset, options.task);
   }
   if (dataset === "projects") {
     await mkdir("bench-results", { recursive: true });
@@ -93,7 +96,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
     "docker",
     "-n",
     study ? "4" : options.workers ?? "1",
-    ...(study || repos ? ["--max-retries", "0"] : []),
+    ...(study || includesRepositories ? ["--max-retries", "0"] : []),
     "-k",
     String(samples),
     "-o",
@@ -111,7 +114,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
       ...process.env,
       HARNESS_LOCAL_STUDY: study?.policy,
       HARNESS_LOCAL_SOURCE: study?.source,
-      HARNESS_LOCAL_TRACE: study || repos ? "1" : undefined,
+      HARNESS_LOCAL_TRACE: study || includesRepositories ? "1" : undefined,
       PYTHONPATH: process.cwd(),
       PYTHONDONTWRITEBYTECODE: "1",
       HARNESS_PROFILE: variant,

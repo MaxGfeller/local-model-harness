@@ -32,3 +32,12 @@ test("cohort filters cannot silently cross the holdout boundary", async () => {
   await assert.rejects(repositoryIds("train"), /cohort/);
   assert.deepEqual(await repositoryIds("holdout", ["rich"]), ["rich"]);
 });
+
+test("the coding suite includes every local terminal task exactly once", async () => {
+  const { codingIds } = await import("../bench/coding.js");
+  const ids = await codingIds();
+  assert.equal(ids.length, 20);
+  assert.equal(new Set(ids).size, 20);
+  for (const task of ["warehouse", "build-cache", "importer", "attrs"]) assert.ok(ids.includes(task));
+  await assert.rejects(codingIds(["sheet/journey"]), /Unknown coding task/);
+});
