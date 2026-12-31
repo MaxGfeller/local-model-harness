@@ -55,7 +55,7 @@ export function createSession(
     {
       ...(tools !== "bash" && createWorkspaceTools(directory)),
       ...(tools === "project" && { search: searchTool(directory) }),
-      bash: bashTool(run, variant === "bounded" ? "bounded" : undefined),
+      bash: bashTool(run, variant === "bounded" ? "bounded" : undefined, variant === "adaptive"),
       ...criteriaTools(variant, run),
       ...(prompt === "verify" && { verify: verificationTool(run) }),
     },
@@ -152,6 +152,11 @@ function criteriaTools(variant: Profile, run: RunCommand): ToolSet {
 
 function profileInstructions(variant: Profile) {
   const prompt = prompts[settings[variant].prompt];
+  if (variant === "adaptive") {
+    return prompt + " Read referenced specifications. Preserve the exact meaning of user data across representations " +
+      "(names, units, precision and ordering). Check interactions between explicit choices, defaults and inherited state. " +
+      "Use short timeouts on small probes before running expensive checks.";
+  }
   if (variant !== "tracked" && variant !== "checked") return prompt;
   const planning = " For multi-part requests, use plan before implementing to record the required outcomes. Skip it for simple tasks.";
   const checking = " After your final changes, use verify to run assertions for planned criteria, listing their numbers in covers.";
@@ -184,7 +189,7 @@ export function createTerminalSession(
     model,
     {
       ...(tools === "project" && createContainerTools(execute)),
-      bash: bashTool(execute, variant === "bounded" ? "bounded" : undefined),
+      bash: bashTool(execute, variant === "bounded" ? "bounded" : undefined, variant === "adaptive"),
       ...criteriaTools(variant, execute),
       ...(prompt === "verify" && { verify: verificationTool(execute) }),
     },

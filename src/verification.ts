@@ -91,7 +91,9 @@ export const adaptiveReminder = [
 function reviewPrompt(variant: Profile, evidence: Evidence) {
   if (variant === "checked") return adaptiveReminder + evidence.criteria.reminder(true);
   if (variant === "tracked") return adaptiveReminder + evidence.criteria.reminder();
-  if (variant === "adaptive") return adaptiveReminder;
+  if (variant === "adaptive") {
+    return adaptiveReminder + " Use at most eight steps. Group quick checks and leave time to recheck any repair.";
+  }
   if (variant === "downstream") return downstreamReminder;
   return auditReminder;
 }

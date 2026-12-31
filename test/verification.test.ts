@@ -466,3 +466,20 @@ test("checked skips review only for a fully covered plan on the saved work", asy
     }
   }
 });
+
+test("adaptive distinguishes a timeout and a repeated failure from command output", async () => {
+  const model = scripted(["bash", "bash", "bash", "", ""]);
+  const codes = [1, 1, 124];
+  const session = createTerminalSession(model, async () => ({
+    exitCode: codes.shift()!, stdout: "", stderr: "original",
+  }), 10, "adaptive");
+  const outputs = [];
+  for await (const event of sendTurn(session, "Work", new Evidence(), undefined, "adaptive")) {
+    if (event.type === "tool.done") outputs.push(event.output as { hint?: string; stderr: string });
+    if (event.type === "error") throw event.error;
+  }
+  assert.equal(outputs[0]?.hint, undefined);
+  assert.match(outputs[1]?.hint ?? "", /failed twice/);
+  assert.match(outputs[2]?.hint ?? "", /timeout/);
+  assert.deepEqual(outputs.map(o => o.stderr), ["original", "original", "original"]);
+});

@@ -104,7 +104,7 @@ try {
   // Re-grade skipped reviews unchanged, with no extra model call.
   const events = review && !review.reminder ? [] : sendTurn(
     session, review?.reminder ?? withContext(instruction, context), evidence, undefined, variant,
-    { requireAction: settings[variant].prompt === "careful", recoveryModel },
+    { requireAction: variant === "adaptive" || settings[variant].prompt === "careful", recoveryModel },
   );
   for await (const event of events) {
     // Flush immediately so Harbor timeouts retain evidence of a loop.
