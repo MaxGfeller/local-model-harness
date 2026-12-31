@@ -121,7 +121,10 @@ export function startTerminal(
         if (evidence.continuations > announcedFollowUp) {
           announcedFollowUp = evidence.continuations;
           if (evidence.auditing) {
-            transcript.notice("Checking the saved solution against the request…");
+            const message = evidence.reviewKind === "specification"
+              ? "Checking the saved solution against the requirements…"
+              : "Checking an untested case from the caller’s perspective…";
+            transcript.notice(message);
           } else if (splitsWrites(variant) && announcedFollowUp === 2) {
             transcript.notice("Output limit reached twice. Trying smaller writes for up to 8 more steps.");
           } else {

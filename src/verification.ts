@@ -78,7 +78,7 @@ export const adaptiveReminder = [
 
 // Only the original request can select a review. Tool output, filenames on
 // disk and later recovery messages must not silently change the task.
-export function referencesContract(request: string) {
+function referencesContract(request: string) {
   const explicit = /\b(?:acceptance criteria|conform to|comply with|as specified|according to the spec(?:ification)?|RFC[ -]?\d+)\b/i;
   const source = /\b(?:follow|per|according to|defined by|described in|in|from)\s+[`"']?[^\s`"']+\.(?:md|mdx|rst|adoc|txt|pdf)\b/i;
   return explicit.test(request) || source.test(request);
