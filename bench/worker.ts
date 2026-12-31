@@ -32,13 +32,19 @@ const name = process.env.HARNESS_MODEL || defaultModel(provider);
 const calls: Call[] = [];
 const actions: { atMs: number; elapsedMs: number; exitCode: number }[] = [];
 const providerLimit = process.env.HARNESS_PROVIDER_LIMIT === "1";
+// Harbor can stop the worker while a long command is running. Save completed
+// calls separately so an interrupted run still has a lower bound on usage.
+// Never treat this partial journal as the final, fully metered trial report.
+const trace = process.env.HARNESS_ARENA_TRACE;
 const modelOptions = {
   maxOutputTokens: providerLimit ? null : undefined,
   gateway: process.env.HARNESS_ARENA_URL && process.env.HARNESS_ARENA_TOKEN
     ? { baseURL: process.env.HARNESS_ARENA_URL, apiKey: process.env.HARNESS_ARENA_TOKEN }
     : undefined,
   route: process.env.HARNESS_ROUTE || undefined,
-  metadataExtractor: measure(calls),
+  metadataExtractor: measure(calls, trace ? call => {
+    appendFileSync(trace + ".usage", JSON.stringify(call) + "\n", { mode: 0o600 });
+  } : undefined),
 };
 const base = createModel(provider, name, modelOptions);
 const decisionLog = process.env.HARNESS_STRANDS_LOG;
@@ -116,8 +122,8 @@ try {
       const alert = { loop, step: calls.length, atMs: Math.round(performance.now() - start) };
       appendFileSync(loopLog, JSON.stringify(alert) + "\n");
     }
-    if (process.env.HARNESS_ARENA_TRACE) {
-      recordEvent(process.env.HARNESS_ARENA_TRACE, event, performance.now() - start);
+    if (trace) {
+      recordEvent(trace, event, performance.now() - start);
     }
     // Measure the actual serialized results, including errors.
     if (event.type === "tool.done" || event.type === "tool.error") {

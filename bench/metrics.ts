@@ -28,6 +28,7 @@ interface Chunk {
 // persist requests, model reasoning, credentials or file contents in traces.
 export function measure(
   calls: Call[],
+  onComplete?: (call: Readonly<Call>) => void,
 ): NonNullable<OpenAICompatibleProviderSettings["metadataExtractor"]> {
   return {
     async extractMetadata() {
@@ -56,6 +57,7 @@ export function measure(
         },
         buildMetadata() {
           call.elapsedMs = Math.round(performance.now() - start);
+          onComplete?.(call);
           return undefined;
         },
       };

@@ -60,6 +60,20 @@ test("stream traces distinguish cached input, output, reasoning and unknown coun
   assert.equal(totals([...calls, {}]).uncached, null);
 });
 
+test("a later interrupted call leaves completed usage available without private content", () => {
+  const journal: string[] = [];
+  const extractor = measure([], call => journal.push(JSON.stringify(call)));
+  const first = extractor.createStreamExtractor();
+  first.processChunk({ choices: [{ delta: { content: "private" } }], usage: { cost: 0.02 } });
+  first.buildMetadata();
+  const pending = extractor.createStreamExtractor();
+  pending.processChunk({ choices: [{ delta: { reasoning: "private" } }] });
+  assert.equal(journal.length, 1);
+  assert.doesNotMatch(journal[0]!, /private/);
+  assert.equal(JSON.parse(journal[0]!).usd, 0.02);
+  assert.equal(totals(journal.map(line => JSON.parse(line))).uncached, null);
+});
+
 test("resuming keeps ordinary failures and paired timing excludes regressions", () => {
   const row = (task: string, status: string, elapsedMs: number) => ({
     task,
