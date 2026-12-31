@@ -11,6 +11,9 @@ importers:
       '@agentclientprotocol/sdk':
         specifier: 2.16.1
         version: 2.16.1(zod@4.6.7)
+      '@ai-sdk/mcp':
+        specifier: 1.0.110
+        version: 1.0.110(zod@4.6.7)
       '@ai-sdk/openai-compatible':
         specifier: '2'
         version: 2.0.96(zod@4.6.7)
