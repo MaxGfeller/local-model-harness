@@ -69,7 +69,7 @@ const downstreamReminder = [
 
 // Ask for a new prediction before running probes. A reviewer repeating the
 // original checks can reproduce the same mistaken assumption as the author.
-const adaptiveReminder = [
+export const adaptiveReminder = [
   "Compare the saved work with the original request. Identify an important requirement or assumption your checks did not establish.",
   "Predict a counterexample from a caller's perspective. Exercise the actual interface with a discriminating check.",
   "Repair only demonstrated defects, repeat relevant checks and summarize briefly.",

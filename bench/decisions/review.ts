@@ -1,4 +1,4 @@
-import { auditReminder, splitReminder as split } from "../../src/verification.js";
+import { adaptiveReminder, auditReminder, splitReminder as split } from "../../src/verification.js";
 import { request } from "./ollama.js";
 import { excerpt } from "../../src/progress.js";
 import type { ModelMessage } from "ai";
@@ -25,7 +25,7 @@ export function loadSnapshot(path: string): Snapshot {
 }
 
 export const policies = ["control", "always", "weak", "route", "tuned"] as const;
-export const auditPolicies = ["audit", "independent", "interactions"] as const;
+export const auditPolicies = ["audit", "independent", "interactions", "adaptive", "paired"] as const;
 export const rescuePolicies = ["split", "salvage"] as const;
 
 const strategies = {
@@ -97,6 +97,16 @@ const instruction = (strategy: string) =>
   "Do one independent verification pass. " + strategy +
   " Run executable assertions and inspect the result. Only change the solution for a demonstrated defect, then recheck. Keep the answer brief.";
 
+// Compare a single open-ended challenge with two complementary probes on
+// identical saved solutions. Both keep the same history and step ceiling.
+const pairedReminder = [
+  "Check the saved work against the original requirements. Pick two untested risks:",
+  "one assumption inside the implementation (representation, units, ordering, or names that can be mistaken for language features),",
+  "and one interaction visible to a caller (state changes, defaults, failure or recovery).",
+  "Predict outcomes first. Group small executable assertions, use short probe timeouts and leave time for repairs.",
+  "Only fix demonstrated defects. Recheck and summarize briefly.",
+].join(" ");
+
 // Hold the eight-step allowance fixed to isolate the instruction change.
 const interactionReminder = [
   auditReminder,
@@ -111,6 +121,8 @@ export async function planReview(policy: string, snapshot: Snapshot, steps: numb
     if (snapshot.result !== "stopped" || !snapshot.repeatedCutoff) return { policy };
     if (policy === "split") return { policy, reminder: split };
   } else if (snapshot.result !== "complete") return { policy };
+  if (policy === "adaptive") return { policy, reminder: adaptiveReminder };
+  if (policy === "paired") return { policy, reminder: pairedReminder };
   if (policy === "interactions") return { policy, reminder: interactionReminder };
   // Only the independent reviewer discards the original conversation.
   if (policy === "audit" || policy === "independent") {

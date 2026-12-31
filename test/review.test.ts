@@ -145,3 +145,13 @@ test("the interaction check extends the retained audit only on completed work", 
   const stopped = { ...snapshot, result: "stopped" };
   assert.equal((await planReview("interactions", stopped, 8)).reminder, undefined);
 });
+
+test("adaptive replay compares one or two risks only on completed solutions", async () => {
+  for (const policy of ["adaptive", "paired"]) {
+    const plan = await planReview(policy, snapshot, 8);
+    assert.match(plan.reminder!, policy === "adaptive" ? /counterexample/ : /two untested risks/);
+    assert.ok(!plan.freshContext);
+    assert.equal((await planReview(policy, snapshot, 1)).reminder, undefined);
+    assert.equal((await planReview(policy, { ...snapshot, result: "stopped" }, 8)).reminder, undefined);
+  }
+});
