@@ -55,7 +55,7 @@ if (!values.report) {
         const trial = queue.shift()!;
         const { task, job, budget } = trial;
         console.log("Start", job);
-        await launch("local", task, dir, job, budget === "elastic" ? "elastic" : "careful", {
+        await launch("local", task, dir, job, {
           budget, agentTimeMultiplier: seconds / deadlines[task],
         });
         const row = readTrial(dir, trial);

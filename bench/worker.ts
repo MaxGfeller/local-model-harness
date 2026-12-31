@@ -8,9 +8,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { recordEvent } from "./arena/trace.js";
 import { createInterface } from "node:readline";
 import { createTerminalSession, stepLimit } from "../src/agent.js";
-import { containerSource, projectContext, withContext } from "../src/context.js";
 import { Evidence, sendTurn } from "../src/verification.js";
-import { settings, profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import type { RunCommand } from "../src/bash.js";
 import { createModel, defaultModel, extendedLimit, outputLimit, parseProvider } from "../src/model.js";
@@ -82,20 +80,15 @@ const run: RunCommand = (command, timeoutMs) => {
   return result;
 };
 
-const variant = profile();
-const recoveryModel = variant === "elastic" && provider === "openrouter" && outputLimit() < extendedLimit
+const recoveryModel = process.env.HARNESS_ELASTIC_BUDGET === "1" && provider === "openrouter" && outputLimit() < extendedLimit
   ? createModel(provider, name, { ...modelOptions, maxOutputTokens: extendedLimit })
   : undefined;
-const context = settings[variant].preload
-  ? await projectContext(containerSource(run), instruction)
-  : "";
-const retrievalCommands = actions.length;
 const snapshot = process.env.HARNESS_REPLAY_SESSION
   ? loadSnapshot(process.env.HARNESS_REPLAY_SESSION)
   : undefined;
 const remaining = stepLimit() - (snapshot?.steps ?? 0);
 const review = snapshot ? await planReview(process.env.HARNESS_LOCAL_STUDY!, snapshot, remaining) : undefined;
-const session = createTerminalSession(model, run, review ? Math.max(1, Math.min(8, remaining)) : stepLimit(), variant);
+const session = createTerminalSession(model, run, review ? Math.max(1, Math.min(8, remaining)) : stepLimit());
 if (snapshot && !review?.freshContext) {
   session.messages = review?.compactHistory ? compactReviewHistory(snapshot.messages) : snapshot.messages;
 }
@@ -110,11 +103,13 @@ let toolErrors = 0;
 // Avoid the SDK logging request bodies to the subprocess pipe.
 console.error = () => {};
 try {
-  // Re-grade skipped reviews unchanged, with no extra model call.
-  const events = review && !review.reminder ? [] : sendTurn(
-    session, review?.reminder ?? withContext(instruction, context), evidence, undefined, variant,
-    { requireAction: settings[variant].prompt === "careful", recoveryModel },
-  );
+  // A replay is already a review. Never chain another automatic review onto it.
+  const events = review
+    ? review.reminder ? session.send(review.reminder) : []
+    : sendTurn(session, instruction, evidence, undefined, {
+        captureBeforeReview: !!process.env.HARNESS_SAVE_SESSION,
+        recoveryModel,
+      });
   for await (const event of events) {
     // Flush immediately so Harbor timeouts retain evidence of a loop.
     const loop = detector?.observe(event);
@@ -156,17 +151,13 @@ send({
   stats: {
     ...totals(calls),
     review,
-    profile: variant,
+    revision: process.env.HARNESS_REVISION,
+    reviewed: evidence.auditing,
     maxOutputTokens: provider === "openrouter" && !providerLimit ? outputLimit() : null,
     recoveryMaxOutputTokens: recoveryModel ? extendedLimit : undefined,
     lengthStops: calls.filter((call) => call.finishReason === "length").length,
-    checks: evidence.checks,
-    checkStatus: evidence.status,
     reminded: evidence.reminded,
-    reviewKind: evidence.reviewKind,
     continuations: evidence.continuations,
-    retrievalCommands,
-    contextBytes: Buffer.byteLength(context),
     toolCalls,
     toolErrors,
     toolResultBytes,

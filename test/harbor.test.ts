@@ -8,7 +8,7 @@ import { tasksFor } from "../bench/scenario.js";
 import { verify } from "../bench/verify.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareJobs, poolProfiles } from "../bench/harbor-report.js";
+import { compareJobs, poolRevisions } from "../bench/harbor-report.js";
 
 function trial(score: number, ms: number) {
   return {
@@ -83,15 +83,20 @@ test("Harbor project images contain only initial code and every final check stay
   }
 });
 
-test("report compares profiles and output limits but rejects a mixture within a job", () => {
+test("report compares revisions and output limits but rejects a mixture within a job", () => {
   const base = trial(1, 500);
   const experiment = {
     ...base,
     agent_result: { metadata: { ...base.agent_result.metadata, profile: "tools", maxOutputTokens: 8192, lengthStops: 2, reminded: true } },
   };
   const report = compareJobs([base], [experiment]);
-  assert.equal(report.averages.before.profile, "baseline");
-  assert.equal(report.averages.after.profile, "tools");
+  assert.equal(report.averages.before.revision, "baseline");
+  assert.equal(report.averages.after.revision, "tools");
+  const current = { ...experiment, agent_result: { metadata: {
+    ...experiment.agent_result.metadata, revision: "abcd123",
+  } } };
+  assert.equal(compareJobs([base], [current]).averages.after.revision, "abcd123");
+  assert.throws(() => compareJobs([base, base], [experiment, current]), /Mixed revisions/);
   assert.equal(report.averages.after.maxOutputTokens, 8192);
   assert.equal(report.averages.before.lengthStops, null);
   assert.equal(report.averages.after.lengthStops, 2);
@@ -108,10 +113,10 @@ test("pooling keeps repetitions and rejects duplicate or partial results", () =>
   const a = attempt("one", "split", "a");
   const b = attempt("two", "split", "b");
   const other = [attempt("three", "matrix", "a"), attempt("four", "matrix", "b")];
-  const [before, after] = poolProfiles([[a], other, [b]]);
+  const [before, after] = poolRevisions([[a], other, [b]]);
   assert.equal(compareJobs(before!, after!).averages.after.trials, 2);
   assert.throws(() => compareJobs([a], after!), /repetitions/);
-  assert.throws(() => poolProfiles([[a], [a]]), /repeated trial/);
+  assert.throws(() => poolRevisions([[a], [a]]), /repeated trial/);
   const replay = { ...a, agent_result: { metadata: { ...a.agent_result.metadata, review: {} } } };
-  assert.throws(() => poolProfiles([[replay]]), /replay/);
+  assert.throws(() => poolRevisions([[replay]]), /replay/);
 });

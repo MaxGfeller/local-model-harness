@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { once } from "node:events";
-import type { Profile } from "../../src/profile.js";
 import { taskName } from "./tasks.js";
 import { gateway, maxCalls, model, cap, requestLimit, type Budget } from "./gateway.js";
 
@@ -15,15 +14,14 @@ export const agents = {
 };
 export type Arm = keyof typeof agents;
 
-export async function launch(arm: Arm, task: string, dir: string, job: string, variant: Profile = "recover",
+export async function launch(arm: Arm, task: string, dir: string, job: string,
   experiment?: { budget: Budget; agentTimeMultiplier: number; strands?: number | null },
 ) {
   const strands = experiment?.strands;
-  if (strands !== undefined && (arm !== "local" || variant !== "recover" || experiment?.budget !== "fixed"))
-    throw new Error("Strands trials require the default local profile and fixed budget.");
-  if (experiment && strands === undefined && (arm !== "local" || variant !== (experiment.budget === "elastic" ? "elastic" : "careful")))
-    throw new Error("Budget trials require the local harness and matched prompts.");
-  const budget = experiment?.budget ?? (arm === "local" && variant === "elastic" ? "elastic" : "fixed");
+  if (experiment && arm !== "local") throw new Error("Experiments require the local harness.");
+  if (strands !== undefined && experiment?.budget !== "fixed")
+    throw new Error("Strands trials require a fixed budget.");
+  const budget = experiment?.budget ?? "fixed";
   taskName(task);
   mkdirSync(dir, { recursive: true });
   const trace = join(dir, job + ".jsonl");
@@ -72,7 +70,8 @@ export async function launch(arm: Arm, task: string, dir: string, job: string, v
         HARNESS_STRANDS_THRESHOLD: strands ? String(strands) : undefined,
         HARNESS_LOOP_LOG: experiment ? join(dir, job + ".loops") : undefined,
         HARNESS_PROVIDER_LIMIT: budget === "provider" ? "1" : undefined,
-        HARNESS_ROUTE: "inworld", HARNESS_PROFILE: variant, HARNESS_TOOL_OUTPUT: "standard",
+        HARNESS_ELASTIC_BUDGET: budget === "elastic" ? "1" : undefined,
+        HARNESS_ROUTE: "inworld", HARNESS_TOOL_OUTPUT: "standard",
       },
     });
     for (const stream of [child.stderr, child.stdout]) {

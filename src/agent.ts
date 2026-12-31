@@ -1,11 +1,8 @@
 import { Agent, Session, type ApproveFn } from "@openharness/core";
 import type { LanguageModel, ToolSet } from "ai";
 import { bashTool, hostBash, type RunCommand } from "./bash.js";
-import { createContainerTools } from "./container-tools.js";
-import { checkInstructions, verificationTool } from "./verification.js";
-import { profile, settings, type Profile } from "./profile.js";
 import { toolOutput } from "./tool-output.js";
-import { createWorkspaceTools, searchTool } from "./workspace.js";
+import { createWorkspaceTools } from "./workspace.js";
 
 export function stepLimit(value = process.env.HARNESS_MAX_STEPS ?? "500") {
   const limit = Number(value);
@@ -18,6 +15,12 @@ const instructions = `You are a coding assistant. Inspect relevant code before c
 Prefer small exact edits. Line numbers in readFile results are not part of the file.
 Only delete files when explicitly asked. If a change is denied, respect that choice.
 Check tool results before claiming success. Keep replies concise and summarize what changed.`;
+
+// Use the same implementation guidance wherever the agent can execute checks.
+const implementation =
+  "For implementation tasks, inspect the relevant code and its callers. Before editing, predict concrete " +
+  "outcomes for normal use, boundaries and interacting requirements. Make small complete changes, " +
+  "preserve unrelated behavior and check the saved result against those predictions.";
 
 function session(
   model: LanguageModel,
@@ -44,23 +47,14 @@ export function createSession(
   model: LanguageModel,
   confirm: ApproveFn,
   maxSteps = stepLimit(),
-  variant = profile(),
 ) {
-  const run = hostBash(directory);
-  const { tools, prompt } = settings[variant];
-  const extras = prompts[prompt];
   return session(
     model,
-    {
-      ...(tools !== "bash" && createWorkspaceTools(directory)),
-      ...(tools === "project" && { search: searchTool(directory) }),
-      bash: bashTool(run, variant === "bounded" ? "bounded" : undefined),
-      ...(prompt === "verify" && { verify: verificationTool(run) }),
-    },
-    (call) => ["readFile", "listFiles", "search"].includes(call.toolName) || confirm(call),
+    { ...createWorkspaceTools(directory), bash: bashTool(hostBash(directory)) },
+    (call) => ["readFile", "listFiles"].includes(call.toolName) || confirm(call),
     maxSteps,
-    "Work in the selected project. Use Bash for commands and run relevant tests to verify changes." +
-      (extras ? "\n" + extras : ""),
+    "Work in the selected project. Use Bash for commands and run relevant tests to verify changes.\n" +
+      implementation,
   );
 }
 
@@ -81,97 +75,18 @@ export function createFixtureSession(
   );
 }
 
-// Keep the instructions identical between focused and direct. Only the
-// number of available tools changes between these two profiles.
-const focusedInstructions = `Source shown in the request is already inspected. Read only missing or changed details.
-Act directly without narrating steps. Batch related operations. Keep the implementation small.
-Test the requested behavior including edge cases, fix failures, then report the outcome in one sentence.`;
-
-const contractInstructions = [
-  "Silently map each requirement to a check. Preserve working behavior.",
-  "For constrained inputs, accept only the specified grammar. Validate the entire input before converting values.",
-  "Batch work. Run assertions covering normal, boundary, malformed and interacting cases where applicable.",
-  "Check the final artifacts against every explicit constraint. Report changes and test outcome in one sentence.",
-].join(" ");
-
-const matrixInstructions =
-  "Translate the request into a small table of input and expected output pairs before implementing. " +
-  "Cover the initial state, partial inputs, transitions and final state. Combine different supported forms with each other. " +
-  "Check how the public API handles these cases, including inherited behavior and exact errors. " +
-  "Use a comparable standard library API as a reference when appropriate. " +
-  "Run assertions using the predicted outputs on the saved patch, then the relevant tests. Keep the response brief.";
-
-const prompts = {
-  standard: "",
-  adaptive:
-    "For implementation tasks, inspect the relevant code and its callers. Before editing, predict concrete " +
-    "outcomes for normal use, boundaries and interacting requirements. Make small complete changes, " +
-    "preserve unrelated behavior and check the saved result against those predictions.",
-  matrix: matrixInstructions,
-  precision:
-    "Read referenced specifications. Save large changes in small, complete parts. " +
-    "Check assumptions at representation boundaries. Treat user-defined names as data, " +
-    "including inherited property names. Distinguish byte offsets from character indices. " +
-    "Test split input, exact ordering and transitive effects when applicable. " +
-    "Run assertions against the saved implementation before finishing.",
-  careful:
-    "Check saved files against exact format and command requirements, including punctuation. " +
-    "Keep temporary test artifacts outside the deliverables. For services and installed software, " +
-    "verify the final state as a fresh client with the intended permissions after cleanup.",
-  lean:
-    "Prefer installed programs and standard libraries. If a dependency is missing, install the smallest " +
-    "sufficient package, skip optional dependencies (apt-get --no-install-recommends) and verify it loads. " +
-    "Use timeoutMs=300000 for lengthy installs and builds. Probe slow workloads on a small sample first.",
-  consumer:
-    "For services or installed software, verify the final state from a fresh client's perspective. " +
-    "Exercise the requested workflow with the intended permissions and interface, including writes. " +
-    "Recheck after cleanup. Report any untested part briefly.",
-  crosscheck:
-    "Test the most uncertain assumption with an independent calculation, example or invariant. " +
-    "Check units, conventions and coverage against the input. If a check crashes or contradicts " +
-    "the result, investigate before finishing. Only claim what completed checks establish.",
-  literal:
-    "For tasks specifying a file format, interface or allowed commands, preserve the exact spelling, " +
-    "punctuation, order and delimiters requested, even where equivalent forms work. " +
-    "Check the saved artifact against those requirements separately from testing its behavior.",
-  incremental:
-    "Use short responses. Implement one small part at a time. Save it with one tool call before planning the next. " +
-    "Aim for fewer than 50 lines per call. Test the combined result and summarize in one sentence.",
-  focused: focusedInstructions,
-  contract: contractInstructions,
-  verify: checkInstructions,
-};
-
-function terminalInstructions(variant: Profile) {
-  const { prompt, tools } = settings[variant];
-  if (prompt === "contract" || prompt === "focused") {
-    return "Complete the task in the isolated terminal environment.\n" + prompts[prompt];
-  }
-  if (tools !== "project") {
-    const base = "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
-    return prompts[prompt] ? base + "\n" + prompts[prompt] : base;
-  }
-  return "You are in an isolated terminal environment. Use file tools to inspect and change code, Bash to build and test. Complete the task in the environment and verify the result." +
-    (prompt === "verify" ? "\n" + checkInstructions : "");
-}
-
 /** Harbor executes every action remotely. Never register host file tools here. */
 export function createTerminalSession(
   model: LanguageModel,
   execute: RunCommand,
   maxSteps = stepLimit(),
-  variant = profile(),
 ) {
-  const { tools, prompt } = settings[variant];
   return session(
     model,
-    {
-      ...(tools === "project" && createContainerTools(execute)),
-      bash: bashTool(execute, variant === "bounded" ? "bounded" : undefined),
-      ...(prompt === "verify" && { verify: verificationTool(execute) }),
-    },
+    { bash: bashTool(execute) },
     () => true,
     maxSteps,
-    terminalInstructions(variant),
+    "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. " +
+      "Complete the task in the environment and verify the result.\n" + implementation,
   );
 }

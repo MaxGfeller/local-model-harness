@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { installImage } from "./image.js";
 import {
   existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync,
@@ -6,14 +7,12 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { claimAttempt, planAttempt } from "./queue.js";
 import { paired } from "./compare.js";
-import { profile } from "../../src/profile.js";
 import { agents, launch, type Arm } from "./launch.js";
 import { memoryGiB, taskName, tasks, type Task } from "./tasks.js";
 import { outcome, summarize, type Outcome } from "./results.js";
 
 const { values } = parseArgs({
   options: {
-    profile: { type: "string", default: "recover" },
     task: { type: "string", multiple: true },
     arm: { type: "string", multiple: true },
     run: { type: "string", default: "v1" },
@@ -34,11 +33,7 @@ if (!Number.isSafeInteger(slots) || slots < 1) throw new Error("Expected positiv
 if (!/^[A-Za-z0-9_-]+$/.test(values.run)) throw new Error("Invalid run name.");
 if (new Set(arms).size !== arms.length || new Set(selected).size !== selected.length)
   throw new Error("Duplicate arm or task.");
-const variant = profile(values.profile);
-if (variant === "elastic" && (arms.length !== 1 || arms[0] !== "local" || values.run === "v1"))
-  throw new Error("Elastic response budgets require --arm local and a separate --run.");
 const root = join("bench-results/arena", values.run);
-const localProfile = join(root, "local-profile.txt");
 
 function latest(arm: Arm, task: Task, dir = root) {
   const prefix = arm + "-" + task + "-";
@@ -81,7 +76,7 @@ async function runTask(task: Task, count: number) {
         if (!claimAttempt(root, job)) continue;
         const name = join(root, job);
         console.log(new Date().toISOString(), "start", job);
-        await launch(arm, task, root, job, variant);
+        await launch(arm, task, root, job);
         const row = outcome(root, job, arm, task);
         console.log(new Date().toISOString(), job, row?.reason ?? "unscored",
           row?.error ?? "", row?.calls ?? 0, "calls", row?.usd ?? "?");
@@ -116,9 +111,13 @@ async function main() {
   }
   if (values.report) return report();
   if (arms.includes("local")) {
-    if (!existsSync(localProfile)) writeFileSync(localProfile, variant, { flag: "wx" });
-    if (readFileSync(localProfile, "utf8") !== variant)
-      throw new Error("Use a separate --run for each local profile.");
+    // Do not mix historical trials or different code revisions within a run.
+    const revision = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    const marker = join(root, "local-revision.txt");
+    if (existsSync(join(root, "local-profile.txt")) ||
+        (existsSync(marker) && readFileSync(marker, "utf8") !== revision))
+      throw new Error("Use a new --run for this harness revision.");
+    if (!existsSync(marker)) writeFileSync(marker, revision, { flag: "wx" });
   }
   for (const arm of arms) {
     if (["local", "terminus"].includes(arm)) continue;

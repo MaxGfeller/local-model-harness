@@ -12,12 +12,9 @@ import {
 } from "@earendil-works/pi-tui";
 import { AISDKError } from "ai";
 import type { ToolCallInfo } from "@openharness/core";
-import { recoversCutoff, settings, splitsWrites, type Profile } from "./profile.js";
-import { projectContext, withContext } from "./context.js";
-import { workspaceSource } from "./workspace.js";
 import { Evidence, sendTurn } from "./verification.js";
 import { createSession } from "./agent.js";
-import { createModel, extendedLimit, outputLimit, type Provider } from "./model.js";
+import { createModel, type Provider } from "./model.js";
 import { accent, editorTheme, muted } from "./theme.js";
 import { changePreview, Transcript } from "./transcript.js";
 
@@ -31,12 +28,8 @@ export function startTerminal(
   provider: Provider,
   modelName: string,
   maxSteps: number,
-  variant: Profile,
 ) {
   const model = createModel(provider, modelName);
-  const recoveryModel = variant === "elastic" && provider === "openrouter" && outputLimit() < extendedLimit
-    ? createModel(provider, modelName, { maxOutputTokens: extendedLimit })
-    : undefined;
   const ui = new TuiMainScreen(new ProcessTerminal());
   const transcript = new Transcript();
   const controls = new Container();
@@ -46,14 +39,14 @@ export function startTerminal(
   const title =
     accent.bold("◆ Local Harness") +
     muted(`  /  ${provider}  /  `) +
-    replaceControlCharacters(modelName) + muted("  /  " + variant);
+    replaceControlCharacters(modelName);
   ui.addChild(new Text(title + "\n" + muted(replaceControlCharacters(directory)), 1, 1));
   ui.addChild(transcript);
   ui.addChild(controls);
 
   let turn: AbortController | undefined;
   let answer: ((allowed: boolean) => void) | undefined;
-  let session = createSession(directory, model, confirmChange, maxSteps, variant);
+  let session = createSession(directory, model, confirmChange, maxSteps);
 
   function showEditor() {
     controls.clear();
@@ -109,11 +102,7 @@ export function startTerminal(
     };
     try {
       const evidence = new Evidence();
-      const context = settings[variant].preload
-        ? await projectContext(workspaceSource(directory), prompt, controller.signal)
-        : "";
-      if (context) transcript.notice("Included project excerpts (" + context.length + " characters)");
-      const events = sendTurn(session, withContext(prompt, context), evidence, controller.signal, variant, { recoveryModel });
+      const events = sendTurn(session, prompt, evidence, controller.signal);
       const detector = new LoopDetector();
       let announcedFollowUp = 0;
       for await (const event of events) {
@@ -121,14 +110,11 @@ export function startTerminal(
         if (evidence.continuations > announcedFollowUp) {
           announcedFollowUp = evidence.continuations;
           if (evidence.auditing) {
-            const message = evidence.reviewKind === "specification"
-              ? "Checking the saved solution against the requirements…"
-              : "Checking an untested case from the caller’s perspective…";
-            transcript.notice(message);
-          } else if (splitsWrites(variant) && announcedFollowUp === 2) {
+            transcript.notice("Checking an untested case from the caller’s perspective…");
+          } else if (announcedFollowUp === 2) {
             transcript.notice("Output limit reached twice. Trying smaller writes for up to 8 more steps.");
           } else {
-            transcript.notice(recoversCutoff(variant) ? "Output limit reached. Resuming…" : "Checking final changes…");
+            transcript.notice("Output limit reached. Resuming…");
           }
         }
         const loop = detector.observe(event);
@@ -142,9 +128,6 @@ export function startTerminal(
         if (event.type === "retry") loader.setMessage(`Retry ${event.attempt}  ·  Esc cancel`);
         transcript.append(event);
         ui.requestRender();
-      }
-      if (variant === "verify" && evidence.worked && evidence.status !== "passed") {
-        transcript.notice("No passing verification after the last change or command.");
       }
     } catch (error) {
       if (!controller.signal.aborted) transcript.notice(String(error));
@@ -163,7 +146,7 @@ export function startTerminal(
     if (!prompt || turn) return;
     if (prompt === "/exit") return ui.stop();
     if (prompt === "/clear") {
-      session = createSession(directory, model, confirmChange, maxSteps, variant);
+      session = createSession(directory, model, confirmChange, maxSteps);
       transcript.clear();
       ui.requestRender();
       return;

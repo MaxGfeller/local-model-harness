@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
-import { compareJobs, loadJob, poolProfiles, type Trial } from "./harbor-report.js";
+import { compareJobs, loadJob, poolRevisions, type Trial } from "./harbor-report.js";
 
 // Only export a fixed set of counters. Harbor's full trial results can include
 // absolute host paths, private command output and third-party logs.
@@ -9,7 +9,7 @@ function row(job: string, trial: Trial) {
   const m = trial.agent_result.metadata;
   return {
     job, trial: trial.trial_name, task: trial.task_name, checksum: trial.task_checksum,
-    profile: m.profile ?? "baseline", policy: m.toolOutput ?? "standard",
+    revision: m.revision ?? m.profile ?? "baseline", policy: m.toolOutput ?? "standard",
     provider: model.provider, model: model.name, route: m.route,
     steps: m.maxSteps, maxOutput: m.maxOutputTokens ?? (model.provider === "openrouter" ? 4096 : null),
     reward: trial.verifier_result.rewards.reward, result: m.result, calls: m.calls,
@@ -18,7 +18,7 @@ function row(job: string, trial: Trial) {
     toolErrors: m.toolErrors, toolBytes: m.toolResultBytes,
     reads: m.toolCalls?.readFile, lists: m.toolCalls?.listFiles, searches: m.toolCalls?.search,
     edits: m.toolCalls?.editFile, writes: m.toolCalls?.writeFile,
-    bash: m.toolCalls?.bash, checks: m.checks, checkStatus: m.checkStatus, reminded: m.reminded,
+    bash: m.toolCalls?.bash, checks: m.checks, checkStatus: m.checkStatus, reviewed: m.reviewed, reminded: m.reminded,
     lengthStops: m.lengthStops, input: m.input, uncached: m.uncached,
     output: m.output, usd: m.usd, elapsedMs: m.elapsedMs,
   };
@@ -36,7 +36,7 @@ async function main() {
     options: { csv: { type: "boolean" }, pool: { type: "boolean" } },
   });
   const batches = await Promise.all(positionals.map(loadJob));
-  const [control, ...others] = values.pool ? poolProfiles(batches) : batches;
+  const [control, ...others] = values.pool ? poolRevisions(batches) : batches;
   if (!control || !others.length)
     throw new Error("Usage: pnpm benchmark:report [--csv] [--pool] CONTROL_DIR CANDIDATE_DIR ...");
 

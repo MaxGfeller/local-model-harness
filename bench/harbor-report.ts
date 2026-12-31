@@ -24,6 +24,9 @@ export interface Trial {
       lengthStops?: number;
       result?: string;
       toolOutput?: string;
+      revision?: string;
+      reviewed?: boolean;
+      // Historical jobs used named profiles instead of a code revision.
       profile?: string;
       toolResultBytes?: number;
       route?: string | null;
@@ -97,12 +100,12 @@ export function compareJobs(before: Trial[], after: Trial[]) {
     const limits = new Set(trials.map((t) => t.agent_result.metadata.maxOutputTokens ??
       (t.agent_info.model_info.provider === "openrouter" ? 4096 : null)));
     if (limits.size !== 1) throw new Error("Mixed output token limits in a single job.");
-    const profiles = new Set(trials.map((t) => t.agent_result.metadata.profile ?? "baseline"));
-    if (profiles.size !== 1) throw new Error("Mixed profiles in a single job.");
+    const revisions = new Set(trials.map((t) => t.agent_result.metadata.revision ?? t.agent_result.metadata.profile ?? "baseline"));
+    if (revisions.size !== 1) throw new Error("Mixed revisions in a single job.");
     const modes = new Set(trials.map((t) => t.agent_result.metadata.toolOutput ?? "standard"));
     if (modes.size !== 1) throw new Error("Mixed tool output policies in a single job.");
     return {
-      profile: [...profiles][0],
+      revision: [...revisions][0],
       policy: [...modes][0],
       maxOutputTokens: [...limits][0],
       trials: trials.length,
@@ -162,9 +165,9 @@ export function compareJobs(before: Trial[], after: Trial[]) {
   };
 }
 
-/** Combine independent batches before comparing profiles. A replay is only
+/** Combine independent batches before comparing revisions. A replay is only
  * a continuation of another trial and cannot be counted as a fresh attempt. */
-export function poolProfiles(jobs: Trial[][]): Trial[][] {
+export function poolRevisions(jobs: Trial[][]): Trial[][] {
   const seen = new Set<string>();
   const groups = new Map<string, Trial[]>();
   for (const job of jobs) {
@@ -174,10 +177,10 @@ export function poolProfiles(jobs: Trial[][]): Trial[][] {
       const id = trial.trial_name;
       if (!id || seen.has(id)) throw new Error("Missing or repeated trial ID: " + id);
       seen.add(id);
-      const profile = metadata.profile ?? "baseline";
-      const group = groups.get(profile) ?? [];
+      const revision = metadata.revision ?? metadata.profile ?? "baseline";
+      const group = groups.get(revision) ?? [];
       group.push(trial);
-      groups.set(profile, group);
+      groups.set(revision, group);
     }
   }
   return [...groups.values()];

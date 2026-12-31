@@ -1,4 +1,4 @@
-import { adaptiveReminder, auditReminder, splitReminder as split } from "../../src/verification.js";
+import { reviewReminder, splitReminder as split } from "../../src/verification.js";
 import { request } from "./ollama.js";
 import { excerpt } from "../../src/progress.js";
 import type { ModelMessage } from "ai";
@@ -27,6 +27,14 @@ export function loadSnapshot(path: string): Snapshot {
 export const policies = ["control", "always", "weak", "route", "tuned"] as const;
 export const auditPolicies = ["audit", "independent", "interactions", "adaptive", "paired", "compact"] as const;
 export const rescuePolicies = ["split", "salvage"] as const;
+
+const auditReminder = [
+  "Audit the saved solution against the original request and any referenced specifications.",
+  "Read the implementation. Look for assumptions about valid inputs at representation boundaries.",
+  "Consider unusual but legal names, inherited properties, byte vs character offsets, split input, ordering and transitive effects where applicable.",
+  "Use the actual interfaces to run discriminating assertions. Test at least two different risks.",
+  "Fix only demonstrated defects. Re-run checks, then summarize briefly.",
+].join(" ");
 
 const strategies = {
   syntax: "Check the input grammar. Derive valid and invalid near-neighbors from the spec. Test empty, repeated or misplaced delimiters, ambiguous tokens and boundaries. Reject only what the spec excludes.",
@@ -122,8 +130,8 @@ export async function planReview(policy: string, snapshot: Snapshot, steps: numb
     if (snapshot.result !== "stopped" || !snapshot.repeatedCutoff) return { policy };
     if (policy === "split") return { policy, reminder: split };
   } else if (snapshot.result !== "complete") return { policy };
-  if (policy === "compact") return { policy, reminder: adaptiveReminder, compactHistory: true };
-  if (policy === "adaptive") return { policy, reminder: adaptiveReminder };
+  if (policy === "compact") return { policy, reminder: reviewReminder, compactHistory: true };
+  if (policy === "adaptive") return { policy, reminder: reviewReminder };
   if (policy === "paired") return { policy, reminder: pairedReminder };
   if (policy === "interactions") return { policy, reminder: interactionReminder };
   // Only the independent reviewer discards the original conversation.

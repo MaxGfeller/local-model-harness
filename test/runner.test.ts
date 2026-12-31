@@ -166,9 +166,9 @@ test("an interrupted streamed command cannot reach the runner or be replayed on 
   const session = createTerminalSession(model, async (command) => {
     commands.push(command);
     return { stdout: "/app", stderr: "", exitCode: 0 };
-  }, 5, "recover");
+  }, 5);
   const evidence = new Evidence();
-  for await (const event of sendTurn(session, "Check the directory", evidence, undefined, "recover")) {
+  for await (const event of sendTurn(session, "Check the directory", evidence)) {
     if (event.type === "error") throw event.error;
     if (event.type === "done") assert.equal(event.result, "complete");
   }
@@ -204,7 +204,7 @@ test("provider-default streaming exposes repetitive reasoning and preserves the 
   const session = createTerminalSession(model, async () => {
     commands++;
     return { exitCode: 0, stdout: "", stderr: "" };
-  }, 4, "careful");
+  }, 4);
   for await (const event of session.send("check")) {
     if (event.type === "error") throw event.error;
     const kind = detector.observe(event);

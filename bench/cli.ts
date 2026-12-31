@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { AISDKError } from "ai";
-import { defaultProfile, fixtureProfile, profiles } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, outputLimit, parseProvider } from "../src/model.js";
@@ -36,7 +35,6 @@ async function main() {
       repeat: { type: "string", default: "1" },
       "max-output-tokens": { type: "string" },
       "max-steps": { type: "string" },
-      profile: { type: "string" },
       "tool-output": { type: "string" },
       timeout: { type: "string" },
       oracle: { type: "boolean" },
@@ -64,8 +62,6 @@ async function main() {
   --provider openrouter|ollama  Defaults to OpenRouter (paid)
   --route SLUG              Pin OpenRouter endpoint (default inworld)
   --model NAME              Override Muse Glimmer 1.5
-  --profile ${profiles.join("|")}    Harbor (default ${defaultProfile})
-                            File-only: baseline (default), split, adaptive
   --tool-output standard|compact   Set tool result size policy
   --max-output-tokens N      OpenRouter response limit (default 4096)
   --max-steps N             Per turn, default 500
@@ -95,7 +91,6 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
     }
     return runHarbor(dataset, values, positive(values.repeat));
   }
-  const variant = fixtureProfile(values.profile);
   if (values.oracle) throw new Error("--oracle requires a Harbor suite.");
   const full = projects.flatMap(tasksFor);
   const all = [...full, marathon()];
@@ -155,7 +150,7 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
   const revision = git("rev-parse", "HEAD") + (git("status", "--porcelain") ? "-dirty" : "");
   const report: Report = {
-    config: { ...config, toolOutput: mode, profile: variant },
+    config: { ...config, toolOutput: mode },
     fingerprint,
     revision,
     planned: ids.length,
@@ -163,8 +158,6 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
   };
   if (values.resume) {
     const partial = await load(values.resume);
-    if ((partial.config.profile ?? "baseline") !== variant)
-      throw new Error("Resume requires the same file profile.");
     if ((partial.config.toolOutput ?? "standard") !== mode)
       throw new Error("Resume requires the same tool output policy.");
     report.results = completedPrefix(partial, fingerprint, ids);

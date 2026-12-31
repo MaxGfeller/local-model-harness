@@ -3,7 +3,6 @@ import { cp, mkdir, mkdtemp } from "node:fs/promises";
 import { exportCoding } from "./coding.js";
 import { exportProjects } from "./export-projects.js";
 import { exportRepositories } from "./repos/export.js";
-import { profile } from "../src/profile.js";
 import { toolOutput } from "../src/tool-output.js";
 import { stepLimit } from "../src/agent.js";
 import { defaultModel, parseProvider, openRouterKey, outputLimit } from "../src/model.js";
@@ -24,7 +23,6 @@ export const datasets = new Map([
 interface Options {
   provider: string;
   workers?: string;
-  profile?: string;
   model?: string;
   route?: string;
   task?: string[];
@@ -60,7 +58,6 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
   const name = options.model || defaultModel(provider);
   const route =
     provider === "openrouter" ? (options.route ?? (options.model ? "" : "inworld")) : "";
-  const variant = profile(options.profile);
   const mode = toolOutput(options["tool-output"]);
   const maxSteps = stepLimit(options["max-steps"]);
   const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
@@ -117,7 +114,7 @@ export async function runHarbor(dataset: string, options: Options, samples: numb
       HARNESS_LOCAL_TRACE: study || includesRepositories ? "1" : undefined,
       PYTHONPATH: process.cwd(),
       PYTHONDONTWRITEBYTECODE: "1",
-      HARNESS_PROFILE: variant,
+      HARNESS_REVISION: revision,
       HARNESS_TOOL_OUTPUT: mode,
       HARNESS_PROVIDER: provider,
       HARNESS_MODEL: name,

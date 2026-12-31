@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { FixtureProfile } from "../src/profile.js";
 import { Evidence, sendTurn } from "../src/verification.js";
 import type { ToolOutput } from "../src/tool-output.js";
 import { createFixtureSession } from "../src/agent.js";
@@ -12,7 +11,6 @@ import { verify, type Grade } from "./verify.js";
 
 export interface Config {
   provider: Provider;
-  profile?: FixtureProfile;
   model: string;
   route?: string;
   timeoutSeconds: number;
@@ -61,7 +59,6 @@ export async function runTask(task: Task, config: Config) {
     // Approval is automatic only inside this disposable, fixture-only workspace.
     // There is no execution tool and the hidden grader must stay hidden.
     // Retain recovery but skip a review that cannot exercise the saved code.
-    const variant = config.profile === "adaptive" ? "split" : config.profile ?? "baseline";
     const session = createFixtureSession(root, model, config.maxSteps, config.toolOutput);
     const start = performance.now();
     const elapsed = () => Math.round(performance.now() - start);
@@ -74,7 +71,7 @@ export async function runTask(task: Task, config: Config) {
       const turnStart = elapsed();
       let result = "incomplete";
       try {
-        for await (const event of sendTurn(session, turn.prompt, new Evidence(), signal, variant)) {
+        for await (const event of sendTurn(session, turn.prompt, new Evidence(), signal)) {
           switch (event.type) {
             case "retry":
               retries++;

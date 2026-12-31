@@ -78,7 +78,7 @@ for (const round of rounds) {
   async function run(name: string, policy: string, limit: string) {
     if (existsSync(join(root, name))) throw new Error("Job already exists: " + name);
     await runHarbor(hard ? "bench/hard" : "projects", {
-      provider: "openrouter", route: "inworld", profile: "recover", "tool-output": "standard",
+      provider: "openrouter", route: "inworld", "tool-output": "standard",
       "max-output-tokens": limit, "max-steps": "500",
     }, 1, { root, name, policy, source: policy === "capture" ? undefined : source });
     if (process.exitCode) throw new Error("Harbor failed: " + name);

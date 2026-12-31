@@ -1,40 +1,17 @@
 import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
-import { auditsChanges, profile, recoversCutoff, splitsWrites, type Profile } from "./profile.js";
-import { bashTool, type RunCommand } from "./bash.js";
 
-export function verificationTool(run: RunCommand) {
-  return {
-    ...bashTool(run),
-    description:
-      "Run a Bash test or assertion on the current solution. Use a command that exits nonzero if a requirement fails.",
-  };
-}
-
-export const checkInstructions =
-  "After your last change, use verify to test the requested behavior and edge cases. Check the exit status, fix failures and recheck. Briefly report what was tested.";
-
+/** State is scoped to a single user turn, including its follow-ups. */
 export class Evidence {
-  status: "none" | "passed" | "failed" = "none";
-  checks = 0;
   continuations = 0;
   get reminded() { return this.continuations > 0; }
   worked = false;
   declined = false;
   auditing = false;
-  reviewKind?: "caller" | "specification" | "downstream";
-
   observe(event: SessionEvent) {
     if (event.type === "tool.error" && event.error.includes("ToolDeniedError")) this.declined = true;
     if (event.type !== "tool.done" && event.type !== "tool.error") return;
-    if (event.toolName === "verify") {
-      this.checks++;
-      const success = event.type === "tool.done" && (event.output as { exitCode: number }).exitCode === 0;
-      this.status = success ? "passed" : "failed";
-    } else if (["bash", "editFile", "writeFile", "deleteFile"].includes(event.toolName)) {
-      // A general command can change files even if it eventually fails.
-      this.worked = true;
-      this.status = "none";
-    }
+    // Even a failing shell command may have modified the workspace.
+    if (["bash", "editFile", "writeFile", "deleteFile"].includes(event.toolName)) this.worked = true;
   }
 }
 
@@ -51,45 +28,13 @@ function combinedUsage(first: TokenUsage, second: TokenUsage): TokenUsage {
   };
 }
 
-export const auditReminder = [
-  "Audit the saved solution against the original request and any referenced specifications.",
-  "Read the implementation. Look for assumptions about valid inputs at representation boundaries.",
-  "Consider unusual but legal names, inherited properties, byte vs character offsets, split input, ordering and transitive effects where applicable.",
-  "Use the actual interfaces to run discriminating assertions. Test at least two different risks.",
-  "Fix only demonstrated defects. Re-run checks, then summarize briefly.",
-].join(" ");
-
-// Retain the conversation, but check a new prediction from the caller's
-// perspective so the review can catch assumptions shared by earlier tests.
-const downstreamReminder = [
-  "Review your saved changes as a downstream user. From the request, predict a result your previous checks did not cover.",
-  "Test combinations across public entry points. Where applicable, compare implicit defaults to explicitly passing the default, true or false, then changing and restoring a setting.",
-  "Check inherited behavior. For copying or persistence, round-trip a subclass with both ordinary and slotted attributes.",
-  "Use executable assertions and short timeouts for probes. Repair only demonstrated defects. Recheck and summarize.",
-].join(" ");
-
 // Ask for a new prediction before running probes. A reviewer repeating the
 // original checks can reproduce the same mistaken assumption as the author.
-export const adaptiveReminder = [
+export const reviewReminder = [
   "Compare the saved work with the original request. Identify an important requirement or assumption your checks did not establish.",
   "Predict a counterexample from a caller's perspective. Exercise the actual interface with a discriminating check.",
   "Repair only demonstrated defects, repeat relevant checks and summarize briefly.",
 ].join(" ");
-
-// Only the original request can select a review. Tool output, filenames on
-// disk and later recovery messages must not silently change the task.
-function referencesContract(request: string) {
-  const explicit = /\b(?:acceptance criteria|conform to|comply with|as specified|according to the spec(?:ification)?|RFC[ -]?\d+)\b/i;
-  const source = /\b(?:follow|per|according to|defined by|described in|in|from)\s+[`"']?[^\s`"']+\.(?:md|mdx|rst|adoc|txt|pdf)\b/i;
-  return explicit.test(request) || source.test(request);
-}
-
-function reviewKind(variant: Profile, request: string) {
-  if (variant === "caller" || (variant === "adaptive" && !referencesContract(request))) return "caller";
-  return variant === "downstream" ? "downstream" : "specification";
-}
-
-const reviews = { caller: adaptiveReminder, specification: auditReminder, downstream: downstreamReminder };
 
 export const splitReminder =
   "Two replies were cut off. Use the next tool call to save ONE small self-contained part now. " +
@@ -98,58 +43,24 @@ export const splitReminder =
 // Never replay partial JSON. Each retry starts from the last saved state
 // and spends steps from the original turn budget.
 function continuation(
-  variant: Profile, evidence: Evidence, result: string, reason: string | undefined,
-  toolReturned: boolean, remaining: number, hasVerify: boolean, request: string,
+  evidence: Evidence, result: string, reason: string | undefined, remaining: number, canReview: boolean,
 ) {
-  // An audit is terminal. Repeated cutoffs retain the smaller-write cap.
-  if (evidence.auditing) return;
-  if (auditsChanges(variant) && evidence.worked && result === "complete" && evidence.continuations < 2) {
-    evidence.auditing = true;
-    evidence.reviewKind = reviewKind(variant, request);
-    const reminder = reviews[evidence.reviewKind];
-    return { maxSteps: Math.min(remaining, 8), reminder };
-  }
-  const first = !evidence.reminded;
-  if (recoversCutoff(variant) && result === "stopped" && reason === "length") {
-    // A truncated tool request may never execute. Earlier work in this
-    // turn suffices, but a chat-only answer should not trigger a write.
-    if (splitsWrites(variant) && evidence.worked && evidence.continuations === 1) {
-      return { maxSteps: Math.min(remaining, 8), reminder: splitReminder };
+  // A review is terminal, even if the model hits another output limit.
+  if (evidence.auditing || evidence.continuations >= 2) return;
+  if (result === "stopped" && reason === "length") {
+    if (!evidence.reminded) {
+      return {
+        maxSteps: remaining,
+        reminder: "Your last response hit the output limit. Check what was actually saved. Continue the original task with short tool calls. Split long writes into small chunks, run the checks, then finish briefly.",
+      };
     }
-    if (!first && (!["progress", "careful", "elastic", "bounded"].includes(variant) || !toolReturned || evidence.continuations >= 3)) return;
-    return {
-      maxSteps: remaining,
-      reminder: first
-        ? "Your last response hit the output limit. Check what was actually saved. Continue the original task with short tool calls. Split long writes into small chunks, run the checks, then finish briefly."
-        : "Output limit reached again. Use one short command now to isolate the failure or save a small fix. Check the result before continuing.",
-    };
+    if (evidence.worked) return { maxSteps: Math.min(remaining, 8), reminder: splitReminder };
   }
-  if (!first || result !== "complete" || !evidence.worked) return;
-  if (variant === "review") {
-    return {
-      maxSteps: Math.min(remaining, 6),
-      reminder: "Review the actual solution against the original request. Find a small counterexample that the existing checks missed, focusing on edge cases and exact constraints. Test it. Only change code for a demonstrated problem, then rerun the check. Stop after one review and summarize briefly.",
-    };
-  }
-  if (hasVerify && evidence.status !== "passed") {
-    return {
-      maxSteps: remaining,
-      reminder: "Harness reminder: no passing verify result covers the final changes. " +
-        "Check the original requirements with a targeted test, repair any failure, or explain why verification is unavailable.",
-    };
+  if (canReview && evidence.worked && result === "complete") {
+    evidence.auditing = true;
+    return { maxSteps: Math.min(remaining, 8), reminder: reviewReminder };
   }
 }
-
-// Do not extract task-specific answers or treat every number as a target.
-// This only selects a general strategy for prompts with measurable bounds.
-export function hasTarget(text: string) {
-  return /(?:[<>≤≥]=?|\b(?:at least|at most|less than|more than|no more than|under|within|up to))\s*[`$]?\d|\btolerance\b/i.test(text);
-}
-
-const targetReminder =
-  "Turn each measurable requirement into a pass/fail assertion. Test all bounds together " +
-  "on the saved result. Keep the best valid version while improving unmet targets. " +
-  "If a bound remains unmet or untested, say which one.";
 
 /** Keep one public turn, one approval policy and one shared step budget. */
 export async function* sendTurn(
@@ -157,21 +68,15 @@ export async function* sendTurn(
   prompt: string,
   evidence: Evidence,
   signal?: AbortSignal,
-  variant: Profile = profile(),
-  // Only execution tasks require action. A chat question can be answered directly.
-  { requireAction = false, recoveryModel }: {
-    requireAction?: boolean;
+  // Paired benchmarks save the workspace before review and replay it separately.
+  { captureBeforeReview = false, recoveryModel }: {
+    captureBeforeReview?: boolean;
     recoveryModel?: Agent["model"];
   } = {},
 ): AsyncGenerator<SessionEvent> {
-  if (variant === "targets" && hasTarget(prompt)) {
-    prompt += "\n\nHarness reminder: " + targetReminder;
-  }
-  const request = prompt;
   const { agent } = session;
   let current = session;
   let model = agent.model;
-  let attemptedTool = false;
   let steps = 0;
   let total: TokenUsage | undefined;
   let turn: Extract<SessionEvent, { type: "turn.done" }> | undefined;
@@ -179,14 +84,11 @@ export async function* sendTurn(
     let done: Extract<SessionEvent, { type: "done" }> | undefined;
     let finishReason: string | undefined;
     let failed = false;
-    let toolReturned = false;
     let turnFinished = false;
     const offset = steps;
     for await (const event of current.send(prompt, { signal })) {
       evidence.observe(event);
       if (event.type === "turn.start" && current !== session) continue;
-      if (event.type === "tool.start" || event.type === "tool.error") attemptedTool = true;
-      if (event.type === "tool.done") toolReturned = attemptedTool = true;
       if (event.type === "error") failed = true;
       if (event.type === "step.start" || event.type === "step.done") {
         if (event.type === "step.start") steps++;
@@ -204,14 +106,8 @@ export async function* sendTurn(
     const remaining = agent.maxSteps - steps;
     let next;
     if (done && turnFinished && remaining >= 2 && !failed && !signal?.aborted && !evidence.declined) {
-      if (requireAction && !attemptedTool && !evidence.reminded && done.result === "complete" && finishReason === "stop") {
-        next = {
-          maxSteps: remaining,
-          reminder: "No command ran. If the task is actionable, use a tool now to perform it and check the result. Otherwise explain the blocker.",
-        };
-      } else {
-        next = continuation(variant, evidence, done.result, finishReason, toolReturned, remaining, !!agent.tools?.verify, request);
-      }
+      const canReview = !!agent.tools?.bash && !captureBeforeReview;
+      next = continuation(evidence, done.result, finishReason, remaining, canReview);
     }
     if (!next) {
       if (done) yield done;
@@ -220,7 +116,7 @@ export async function* sendTurn(
     }
     // Escalate only the remaining calls of this turn after a real cutoff.
     // Preserve the initial model settings for subsequent user requests.
-    if (variant === "elastic" && finishReason === "length" && recoveryModel) model = recoveryModel;
+    if (finishReason === "length" && recoveryModel) model = recoveryModel;
     evidence.continuations++;
     prompt = next.reminder;
     current = new Session({

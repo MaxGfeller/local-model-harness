@@ -36,7 +36,7 @@ const jobs = Number(values.jobs);
 if (!Number.isInteger(jobs) || jobs < 1 || jobs > 6) throw new Error("Use 1–6 workers.");
 const config = values.report ? JSON.parse(readFileSync(file, "utf8")) : {
   tasks: values.task ?? Object.keys(deadlines), repeat: Number(values.repeat ?? 1),
-  jobs, seconds, maxCalls, cap, model, route: "inworld", revision, thresholds, profile: "recover",
+  jobs, seconds, maxCalls, cap, model, route: "inworld", revision, thresholds,
   commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
 };
 const trials = plan(config.tasks, config.repeat);
@@ -56,7 +56,7 @@ if (!values.report) {
         const trial = queue.shift()!;
         const { task, job, arm } = trial;
         console.log(new Date().toISOString(), "Start", job);
-        await launch("local", task, dir, job, "recover", {
+        await launch("local", task, dir, job, {
           budget: "fixed", strands: thresholds[arm], agentTimeMultiplier: seconds / deadlines[task],
         });
         const row = readTrial(dir, trial);

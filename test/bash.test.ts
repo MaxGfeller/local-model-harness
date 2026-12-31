@@ -58,35 +58,17 @@ test("automatic approvals never expose host Bash or host files to terminal tasks
   assert.throws(() => stepLimit("0"));
 });
 
-test("focused and direct vary only the tool menu and keep commands in the trial", async () => {
-  const model = new MockLanguageModelV3();
-  let command = "";
-  const run = async (text: string) => {
-    command = text;
-    return { stdout: "", stderr: "", exitCode: 0 };
-  };
-  const focused = createTerminalSession(model, run, 50, "focused").agent;
-  const direct = createTerminalSession(model, run, 50, "direct").agent;
-  assert.equal(focused.systemPrompt, direct.systemPrompt);
-  assert.deepEqual(Object.keys(direct.tools!), ["bash"]);
-  assert.deepEqual(Object.keys(focused.tools!).sort(), [
-    "bash", "deleteFile", "editFile", "listFiles", "readFile", "search", "writeFile",
-  ]);
-  await focused.tools!.readFile!.execute!({ filePath: "remote", offset: 1, limit: 1 }, {
-    toolCallId: "1", messages: [],
-  });
-  assert.match(command, /remote/);
-});
-
-test("host verification requires approval and cannot be routed through search", async () => {
+test("host reads are automatic and commands and file mutations require approval", async () => {
   const requested: string[] = [];
   const { agent } = createSession(".", new MockLanguageModelV3(), (call) => {
     requested.push(call.toolName);
     return false;
-  }, 50, "verify");
-  for (const toolName of ["verify", "bash", "search"]) {
+  });
+  assert.match(agent.systemPrompt!, /predict concrete outcomes/);
+  for (const toolName of ["readFile", "listFiles", "writeFile", "editFile", "deleteFile", "bash"]) {
     assert.ok(agent.tools?.[toolName]);
-    assert.equal(await agent.approve!({ toolName, toolCallId: "1", input: {} }), toolName === "search");
+    const allowed = await agent.approve!({ toolName, toolCallId: "1", input: {} });
+    assert.equal(allowed, ["readFile", "listFiles"].includes(toolName));
   }
-  assert.deepEqual(requested, ["verify", "bash"]);
+  assert.deepEqual(requested, ["writeFile", "editFile", "deleteFile", "bash"]);
 });

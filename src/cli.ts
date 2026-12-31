@@ -2,14 +2,13 @@
 import { realpathSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { defaultModel, outputLimit, parseProvider } from "./model.js";
-import { defaultProfile, profile, profiles } from "./profile.js";
 import { toolOutput } from "./tool-output.js";
 import { stepLimit } from "./agent.js";
 import { startTerminal } from "./terminal.js";
 
-const usage = `Usage: pnpm start [directory] [--provider ollama|openrouter] [--model <name>] [--max-steps <n>] [--max-output-tokens <n>] [--tool-output standard|compact] [--profile ${profiles.join("|")}]
+const usage = `Usage: pnpm start [directory] [--provider ollama|openrouter] [--model <name>] [--max-steps <n>] [--max-output-tokens <n>] [--tool-output standard|compact]
 
-Defaults to the current directory, the ${defaultProfile} profile and Ollama (${defaultModel("ollama")}).
+Defaults to the current directory and Ollama (${defaultModel("ollama")}).
 Set OLLAMA_MODEL or OLLAMA_HOST to override the defaults.`;
 
 function main() {
@@ -19,7 +18,6 @@ function main() {
       provider: { type: "string", default: "ollama" },
       "max-output-tokens": { type: "string" },
       "max-steps": { type: "string" },
-      profile: { type: "string" },
       "tool-output": { type: "string" },
       model: { type: "string", short: "m" },
       help: { type: "boolean", short: "h" },
@@ -43,7 +41,6 @@ function main() {
     provider,
     values.model ?? defaultModel(provider),
     stepLimit(values["max-steps"]),
-    profile(values.profile),
   );
 }
 
