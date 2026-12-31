@@ -1,6 +1,6 @@
 # H41–H48 · Can one profile handle both implementation and library changes?
 
-**The simplest caller review had the highest observed score, 33/40.** The adaptive version scored 30/40, cost about 7% less and reached the review limit half as often. It did better on two difficult implementations but missed both query attempts. Keep `caller` and `adaptive` available for experiments. The inexpensive default stays `split`.
+**The simplest caller review had the highest observed score, 33/40.** The adaptive version scored 30/40, cost about 7% less and reached the review limit half as often. It did better on two difficult implementations but missed both query attempts. These experiments describe historical revisions through `b7578d8`. The [unified loop](unified.md) supersedes all profile selection.
 
 [Fresh trials](adaptive-trials.csv) · [File-only and replay study](adaptive-replays.md) · [Task and grading guide](../README.md)
 

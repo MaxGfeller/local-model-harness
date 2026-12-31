@@ -2,6 +2,8 @@
 
 **Current workflow.** Use `pnpm benchmark --suite coding` to evaluate the single agent. Compare [Git revisions](../README.md#compare-multiple-revisions) with the same task list. Historical profile names, commands and recommendations below describe the revisions under study. The last revision accepting profile selection is `b7578d8`.
 
+The [unified loop study](unified.md) compares two follow-up checks on identical solutions and tests the selected loop from scratch. The checklist gained four passes and lost one across 39 pairs. The integrated agent passed 17/20 fresh attempts.
+
 The [adaptive profile study](adaptive.md) combines all 20 local coding tasks, compares caller and specification reviews, and tests planning and verification. Its [companion study](adaptive-replays.md) covers file-only tasks, paired reviews, Strands and context compaction.
 
 The [repository study](repos.md) tests how well the hard-project results transfer to eight upstream changes. It compares the two original profiles, tests predicted outputs and measures the cost of an extra compatibility review.
@@ -10,7 +12,7 @@ The [hard project study](hard.md) compares initial guidance, bounded audits and 
 
 The [paired follow-up study](local-reviews.md) adds an eight-step recovery after a second cutoff. The results below document the earlier profile selection.
 
-**Ship `recover` with standard output and the existing 4,096-token hosted limit.** A single continuation helped when per-call generation limits cut off edits. It consumes no extra calls unless the final stop reason is explicitly `length`. Keep `--profile baseline` for comparisons. Extra tools, context and verification strategies remain selectable in the [profile guide](../README.md#agent-profiles).
+**Ship `recover` with standard output and the existing 4,096-token hosted limit.** A single continuation helped when per-call generation limits cut off edits. It consumes no extra calls unless the final stop reason is explicitly `length`. Keep `--profile baseline` for comparisons. Extra tools, context and verification strategies remain selectable in the [historical guide](https://github.com/MaxGfeller/local-model-harness/blob/b7578d8/bench/README.md#agent-profiles).
 
 Across 170 scored attempts on 13 distinct tasks, OpenRouter reported $1.0564 for the benchmark calls. All 1,014 calls reported Inworld. The [trial data](profiles.csv) covers the new experiments only. The [earlier output experiment](tool-output.md) covers another 62 attempts.
 
