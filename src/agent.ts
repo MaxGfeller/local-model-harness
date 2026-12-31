@@ -1,6 +1,6 @@
 import { Agent, Session, type ApproveFn } from "@openharness/core";
 import type { LanguageModel, ToolSet } from "ai";
-import { planTool } from "./criteria.js";
+import { coverageTool, planTool } from "./criteria.js";
 import { bashTool, hostBash, type RunCommand } from "./bash.js";
 import { createContainerTools } from "./container-tools.js";
 import { checkInstructions, verificationTool } from "./verification.js";
@@ -56,7 +56,7 @@ export function createSession(
       ...(tools !== "bash" && createWorkspaceTools(directory)),
       ...(tools === "project" && { search: searchTool(directory) }),
       bash: bashTool(run, variant === "bounded" ? "bounded" : undefined),
-      ...(variant === "tracked" && { plan: planTool() }),
+      ...criteriaTools(variant, run),
       ...(prompt === "verify" && { verify: verificationTool(run) }),
     },
     (call) => ["readFile", "listFiles", "search", "plan"].includes(call.toolName) || confirm(call),
@@ -147,10 +147,18 @@ const prompts = {
   verify: checkInstructions,
 };
 
+function criteriaTools(variant: Profile, run: RunCommand): ToolSet {
+  if (variant === "checked") return { plan: planTool(), verify: coverageTool(run) };
+  if (variant === "tracked") return { plan: planTool() };
+  return {};
+}
+
 function profileInstructions(variant: Profile) {
   const prompt = prompts[settings[variant].prompt];
-  if (variant !== "tracked") return prompt;
-  return prompt + " For multi-part requests, use plan before implementing to record the required outcomes. Skip it for simple tasks.";
+  if (variant !== "tracked" && variant !== "checked") return prompt;
+  const planning = " For multi-part requests, use plan before implementing to record the required outcomes. Skip it for simple tasks.";
+  const checking = " After your final changes, use verify to run assertions for planned criteria, listing their numbers in covers.";
+  return prompt + planning + (variant === "checked" ? checking : "");
 }
 
 function terminalInstructions(variant: Profile) {
@@ -180,7 +188,7 @@ export function createTerminalSession(
     {
       ...(tools === "project" && createContainerTools(execute)),
       bash: bashTool(execute, variant === "bounded" ? "bounded" : undefined),
-      ...(variant === "tracked" && { plan: planTool() }),
+      ...criteriaTools(variant, execute),
       ...(prompt === "verify" && { verify: verificationTool(execute) }),
     },
     () => true,

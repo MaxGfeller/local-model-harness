@@ -20,15 +20,17 @@ export function limitOutput(text: string) {
 // keeps prior messages intact for caching and avoids a summarization call.
 const fullOutputBytes = 64 * 1024;
 
+export const commandSchema = z.object({
+  command: z.string().min(1),
+  timeoutMs: z.number().int().min(1000).max(300000).default(60000),
+});
+
 export function bashTool(run: RunCommand, mode: ToolOutput | "bounded" = toolOutput()) {
   let returnedBytes = 0;
   return tool({
     description:
       "Run a non-interactive Bash command. Each call starts in the initial working directory. Check exitCode, stdout and stderr.",
-    inputSchema: z.object({
-      command: z.string().min(1),
-      timeoutMs: z.number().int().min(1000).max(300000).default(60000),
-    }),
+    inputSchema: commandSchema,
     execute: async ({ command, timeoutMs }, { abortSignal }) => {
       const result = await run(command, timeoutMs, abortSignal);
       if (mode === "compact" || (mode === "bounded" && returnedBytes >= fullOutputBytes)) {
