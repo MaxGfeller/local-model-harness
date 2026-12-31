@@ -178,7 +178,9 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
     console.log("Reusing " + report.results.length + " completed tasks.");
   }
   await mkdir("bench-results", { recursive: true });
-  const path = "bench-results/" + new Date().toISOString().replaceAll(":", "-") + ".json";
+  // Parallel suites can start in the same millisecond. Keep both the final
+  // report and its atomic temporary file private to this process.
+  const path = "bench-results/" + new Date().toISOString().replaceAll(":", "-") + "-" + process.pid + ".json";
   console.log(
     `${provider} / ${config.model} / ${config.route ?? "default route"} · ${report.planned} tasks · ${path}`,
   );
