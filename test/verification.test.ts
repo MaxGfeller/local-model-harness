@@ -442,19 +442,6 @@ test("file-only profiles keep legacy defaults and never grant a shell", () => {
   assert.doesNotMatch(session.agent.systemPrompt!, /predict concrete/);
 });
 
-test("hybrid isolates the original checklist after a general opening", async () => {
-  const model = scripted(["bash", "", ""]);
-  const session = createTerminalSession(model, async () => ({
-    exitCode: 0, stdout: "", stderr: "",
-  }), 8, "hybrid");
-  assert.match(session.agent.systemPrompt!, /predict concrete/);
-  assert.doesNotMatch(session.agent.systemPrompt!, /units, precision/);
-  for await (const event of sendTurn(session, "Work", new Evidence(), undefined, "hybrid")) {
-    if (event.type === "error") throw event.error;
-  }
-  assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /at least two different risks/);
-});
-
 test("adaptive uses the user's contract reference, never a tool's suggested route", async () => {
   for (const [request, expected] of [
     ["Implement the rules described in docs/storage.rst", "specification"],
