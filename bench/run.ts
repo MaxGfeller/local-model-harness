@@ -1,6 +1,8 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { FixtureProfile } from "../src/profile.js";
+import { Evidence, sendTurn } from "../src/verification.js";
 import type { ToolOutput } from "../src/tool-output.js";
 import { createFixtureSession } from "../src/agent.js";
 import { createModel, type Provider } from "../src/model.js";
@@ -10,6 +12,7 @@ import { verify, type Grade } from "./verify.js";
 
 export interface Config {
   provider: Provider;
+  profile?: FixtureProfile;
   model: string;
   route?: string;
   timeoutSeconds: number;
@@ -56,7 +59,8 @@ export async function runTask(task: Task, config: Config) {
       metadataExtractor: measure(calls),
     });
     // Approval is automatic only inside this disposable, fixture-only workspace.
-    const session = createFixtureSession(root, model, config.maxSteps, config.toolOutput);
+    const variant = config.profile ?? "baseline";
+    const session = createFixtureSession(root, model, config.maxSteps, config.toolOutput, variant);
     const start = performance.now();
     const elapsed = () => Math.round(performance.now() - start);
     const signal = AbortSignal.timeout(config.timeoutSeconds * 1000);
@@ -68,7 +72,7 @@ export async function runTask(task: Task, config: Config) {
       const turnStart = elapsed();
       let result = "incomplete";
       try {
-        for await (const event of session.send(turn.prompt, { signal })) {
+        for await (const event of sendTurn(session, turn.prompt, new Evidence(), signal, variant)) {
           switch (event.type) {
             case "retry":
               retries++;

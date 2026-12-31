@@ -54,3 +54,13 @@ export function profile(value = process.env.HARNESS_PROFILE ?? defaultProfile): 
   if (!selected) throw new Error("Choose a profile from " + profiles.join(", "));
   return selected;
 }
+
+// File fixtures cannot honor profiles that require a shell or project retrieval.
+const fixtureProfiles = ["baseline", "split", "adaptive"] as const;
+export type FixtureProfile = typeof fixtureProfiles[number];
+
+export function fixtureProfile(value = "baseline"): FixtureProfile {
+  const selected = fixtureProfiles.find(name => name === value);
+  if (!selected) throw new Error("File-only profiles: " + fixtureProfiles.join(", "));
+  return selected;
+}

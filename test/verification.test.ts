@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { strandsReminder, reminder, type Decision } from "../src/strands.js";
 import { simulateReadableStream, wrapLanguageModel } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
-import { createSession, createTerminalSession } from "../src/agent.js";
-import { defaultProfile } from "../src/profile.js";
+import { createFixtureSession, createSession, createTerminalSession } from "../src/agent.js";
+import { defaultProfile, fixtureProfile } from "../src/profile.js";
 import { Evidence, hasTarget, sendTurn } from "../src/verification.js";
 
 function scripted(names: string[]) {
@@ -430,5 +430,15 @@ test("adaptive reviews work once with the same tools and history, and skips chat
     assert.equal(evidence.continuations, worked ? 1 : 0);
     assert.equal(model.doStreamCalls.length, worked ? 4 : 1);
     if (worked) assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /Task.*saved.*counterexample/);
+  }
+});
+
+test("file-only profiles keep legacy defaults and never grant a shell", () => {
+  assert.equal(fixtureProfile(), "baseline");
+  assert.throws(() => fixtureProfile("tools"), /File-only/);
+  for (const name of ["baseline", "split", "adaptive"]) {
+    const session = createFixtureSession(".", scripted([]), 8, "standard", fixtureProfile(name));
+    assert.equal(session.agent.tools?.bash, undefined);
+    assert.equal(session.agent.systemPrompt!.includes("predict concrete"), name === "adaptive");
   }
 });
