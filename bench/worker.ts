@@ -1,5 +1,6 @@
 import { wrapLanguageModel } from "ai";
 import { strandsReminder } from "../src/strands.js";
+import { compactReviewHistory } from "./decisions/compact.js";
 import { loadSnapshot, planReview } from "./decisions/review.js";
 import { decide } from "./decisions/ollama.js";
 import { LoopDetector } from "../src/loop-detector.js";
@@ -89,7 +90,9 @@ const snapshot = process.env.HARNESS_REPLAY_SESSION
 const remaining = stepLimit() - (snapshot?.steps ?? 0);
 const review = snapshot ? await planReview(process.env.HARNESS_LOCAL_STUDY!, snapshot, remaining) : undefined;
 const session = createTerminalSession(model, run, review ? Math.max(1, Math.min(8, remaining)) : stepLimit(), variant);
-if (snapshot && !review?.freshContext) session.messages = snapshot.messages;
+if (snapshot && !review?.freshContext) {
+  session.messages = review?.compactHistory ? compactReviewHistory(snapshot.messages) : snapshot.messages;
+}
 const evidence = new Evidence();
 const loopLog = process.env.HARNESS_LOOP_LOG;
 const detector = loopLog ? new LoopDetector() : undefined;

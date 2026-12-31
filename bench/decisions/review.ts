@@ -25,7 +25,7 @@ export function loadSnapshot(path: string): Snapshot {
 }
 
 export const policies = ["control", "always", "weak", "route", "tuned"] as const;
-export const auditPolicies = ["audit", "independent", "interactions", "adaptive", "paired"] as const;
+export const auditPolicies = ["audit", "independent", "interactions", "adaptive", "paired", "compact"] as const;
 export const rescuePolicies = ["split", "salvage"] as const;
 
 const strategies = {
@@ -86,6 +86,7 @@ export interface Review {
   policy: string;
   reminder?: string;
   freshContext?: boolean;
+  compactHistory?: boolean;
   choice?: string;
   probabilities?: Record<string, number>;
   judgeMs?: number;
@@ -121,6 +122,7 @@ export async function planReview(policy: string, snapshot: Snapshot, steps: numb
     if (snapshot.result !== "stopped" || !snapshot.repeatedCutoff) return { policy };
     if (policy === "split") return { policy, reminder: split };
   } else if (snapshot.result !== "complete") return { policy };
+  if (policy === "compact") return { policy, reminder: adaptiveReminder, compactHistory: true };
   if (policy === "adaptive") return { policy, reminder: adaptiveReminder };
   if (policy === "paired") return { policy, reminder: pairedReminder };
   if (policy === "interactions") return { policy, reminder: interactionReminder };
