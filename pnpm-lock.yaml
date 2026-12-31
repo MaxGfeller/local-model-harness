@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 2.16.1
+        version: 2.16.1(zod@4.6.7)
       '@ai-sdk/openai-compatible':
         specifier: '2'
         version: 2.0.96(zod@4.6.7)
@@ -41,6 +44,15 @@ importers:
         version: 5.9.3
 
 packages:
+
+  '@agentclientprotocol/sdk@2.16.1':
+    resolution: {integrity: sha512-3+rJtBJ5DIKW6pqMV1Ny1rLi3SNlnOrvOZleS5TzFHpj/kvzqhrqIjW6duuroxxy0Wluiykw6uOM487Qda78QA==}
+    peerDependencies:
+      '@modelcontextprotocol/server': ^2.4.0
+      zod: ^3.25.76 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
 
   '@ai-sdk/gateway@3.0.258':
     resolution: {integrity: sha512-f2yPYFvXFH6UZkPQOnqCiwjINXjKdR8fouckz7PhGcNBe6QMgaNfFCeJydFqi0LJHtcCLgyGEPgMhu1rdCEfhQ==}
@@ -362,6 +374,10 @@ packages:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
+
+  '@agentclientprotocol/sdk@2.16.1(zod@4.6.7)':
+    dependencies:
+      zod: 4.6.7
 
   '@ai-sdk/gateway@3.0.258(zod@4.6.7)':
     dependencies:

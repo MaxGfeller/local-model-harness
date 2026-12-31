@@ -1,0 +1,328 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  client, methods, PROTOCOL_VERSION, RequestError,
+  type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate,
+} from "@agentclientprotocol/sdk";
+import { simulateReadableStream } from "ai";
+import { MockLanguageModelV3 } from "ai/test";
+import { harnessAgent } from "../src/acp.js";
+
+const { session } = methods.agent;
+
+function script(...steps: (string | { toolName: string; input: object })[]) {
+  return new MockLanguageModelV3({
+    doStream: steps.map((step, i) => ({
+      stream: simulateReadableStream({
+        chunks: [
+          ...(typeof step === "string" ? [
+            { type: "text-start" as const, id: "a" },
+            { type: "text-delta" as const, id: "a", delta: step },
+            { type: "text-end" as const, id: "a" },
+          ] : [{
+            type: "tool-call" as const, toolCallId: String(i),
+            toolName: step.toolName, input: JSON.stringify(step.input),
+          }]),
+          {
+            type: "finish",
+            finishReason: { unified: typeof step === "string" ? "stop" : "tool-calls", raw: undefined },
+            usage: {
+              inputTokens: { total: 2, noCache: 2, cacheRead: 0, cacheWrite: 0 },
+              outputTokens: { total: 1, text: 1, reasoning: 0 },
+            },
+          },
+        ],
+      }),
+    })),
+  });
+}
+
+async function connect(
+  t: TestContext,
+  model: MockLanguageModelV3,
+  decide: (request: RequestPermissionRequest) => RequestPermissionResponse | Promise<RequestPermissionResponse>,
+  maxSteps = "500",
+) {
+  const cwd = await mkdtemp(join(tmpdir(), "harness-acp-"));
+  const historyDirectory = await mkdtemp(join(tmpdir(), "harness-history-"));
+  const updates: SessionUpdate[] = [];
+  const selected: string[] = [];
+  const connection = client()
+    .onNotification(methods.client.session.update, ({ params }) => { updates.push(params.update); })
+    .onRequest(methods.client.session.requestPermission, ({ params }) => decide(params))
+    .connect(harnessAgent({
+      models: ["one", "two"], maxSteps, historyDirectory,
+      modelFor(name) {
+        selected.push(name);
+        return model;
+      },
+    }));
+  t.after(async () => {
+    connection.close();
+    await rm(cwd, { recursive: true, force: true });
+    await rm(historyDirectory, { recursive: true, force: true });
+  });
+  const { agent } = connection;
+  const init = await agent.request(methods.agent.initialize, {
+    protocolVersion: 2, clientCapabilities: {}, clientInfo: { name: "t3-code", version: "0.0.0" },
+  });
+  assert.equal(init.protocolVersion, PROTOCOL_VERSION);
+  const create = () => agent.request(session.new, { cwd, mcpServers: [] });
+  const { sessionId, configOptions } = await create();
+  const send = (text: string, id = sessionId) =>
+    agent.request(session.prompt, { sessionId: id, prompt: [{ type: "text", text }] });
+  return { cwd, historyDirectory, updates, selected, connection, agent, sessionId, configOptions, create, send };
+}
+
+const write = { toolName: "writeFile", input: { filePath: "note", content: "hello" } };
+
+test("ACP streams tools and text, gates mutations and preserves history across model switches", async t => {
+  const model = script(write, { toolName: "readFile", input: { filePath: "note" } }, "hello",
+    "checked", "reviewed", { toolName: "deleteFile", input: { filePath: "note" } }, "declined", "other session");
+  const requests: RequestPermissionRequest[] = [];
+  const { agent, sessionId, configOptions, create, send, selected, updates, cwd } =
+    await connect(t, model, request => {
+      requests.push(request);
+      return { outcome: { outcome: "selected", optionId: requests.length === 1 ? "allow" : "reject" } };
+    });
+  assert.equal(configOptions?.find(opt => opt.category === "model")?.currentValue, "one");
+  const response = await send("Write then read");
+  assert.equal(response.stopReason, "end_turn");
+  assert.deepEqual(Reflect.get(response, "usage"), { inputTokens: 10, outputTokens: 5, totalTokens: 15 });
+  await agent.request(session.setConfigOption, { sessionId, configId: "model", value: "two" });
+  await send("Delete");
+  await send("New conversation", (await create()).sessionId);
+  assert.deepEqual(selected, ["one", "two", "one"]);
+  assert.deepEqual(requests.map(r => r.toolCall.kind), ["edit", "delete"]);
+  assert.deepEqual(requests[0]?.toolCall.rawInput, write.input);
+  assert.equal(await readFile(join(cwd, "note"), "utf8"), "hello");
+  const calls = updates.filter(u => u.sessionUpdate === "tool_call");
+  assert.equal(calls[0]?.toolCallId, requests[0]?.toolCall.toolCallId);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(updates.filter(u => u.sessionUpdate === "tool_call_update").map(u => u.status),
+    ["completed", "completed", "failed"]);
+  const chunks = updates.filter(u => u.sessionUpdate === "agent_message_chunk").map(u => u.content);
+  assert.match(JSON.stringify(chunks), /Proposed change.*writeFile note.*hello.*deleteFile note/);
+  assert.deepEqual(chunks.at(-1), { type: "text", text: "other session" });
+  assert.match(JSON.stringify(model.doStreamCalls[5]?.prompt), /Write then read.*Delete/);
+  assert.doesNotMatch(JSON.stringify(model.doStreamCalls[7]?.prompt), /Write then read/);
+});
+
+test("ACP cancel interrupts a pending approval and ignores a late allow", { timeout: 5000 }, async t => {
+  let notify!: () => void;
+  let respond!: (value: RequestPermissionResponse) => void;
+  const requested = new Promise<void>(resolve => { notify = resolve; });
+  const decision = new Promise<RequestPermissionResponse>(resolve => { respond = resolve; });
+  const model = script("remembered", write, "done");
+  const { agent, send, sessionId, cwd, historyDirectory } = await connect(t, model, () => {
+    notify();
+    return decision;
+  });
+  await send("First turn");
+  const turn = send("Write a note");
+  await requested;
+  await assert.rejects(send("overlap"), RequestError);
+  await agent.notify(session.cancel, { sessionId });
+  assert.equal((await turn).stopReason, "cancelled");
+  respond({ outcome: { outcome: "selected", optionId: "allow" } });
+  assert.equal((await send("Continue")).stopReason, "end_turn");
+  const input = JSON.stringify(model.doStreamCalls.at(-1)?.prompt);
+  assert.match(input, /First turn.*remembered.*Continue/);
+  assert.doesNotMatch(input, /Write a note/);
+  assert.deepEqual(await readdir(cwd), []);
+  await agent.request(session.close, { sessionId });
+  await assert.rejects(send("closed"), RequestError);
+  const restored = await reconnect(t, historyDirectory, script());
+  await restored.agent.request(session.load, { sessionId, cwd, mcpServers: [] });
+  assert.deepEqual(restored.replay.filter(u => u.sessionUpdate === "user_message_chunk").map(u => u.content),
+    [{ type: "text", text: "First turn" }, { type: "text", text: "Continue" }]);
+  assert.ok(!restored.replay.some(u => u.sessionUpdate === "tool_call"));
+});
+
+test("ACP rejects invalid workspaces, unsupported attachments and unconfigured models", async t => {
+  const { agent, sessionId } = await connect(t, script(), () => assert.fail());
+  await assert.rejects(agent.request(session.new, { cwd: ".", mcpServers: [] }), RequestError);
+  await assert.rejects(agent.request(session.prompt, {
+    sessionId, prompt: [{ type: "image", mimeType: "image/png", data: "AAAA" }],
+  }), RequestError);
+  await assert.rejects(agent.request(session.setConfigOption, {
+    sessionId, configId: "model", value: "other",
+  }), RequestError);
+});
+
+test("Bash requires explicit approval even at the step limit", async t => {
+  const command = "echo test > must-not-exist";
+  const requests: RequestPermissionRequest[] = [];
+  const { send, cwd, updates } = await connect(t, script({ toolName: "bash", input: { command } }), request => {
+    requests.push(request);
+    return { outcome: { outcome: "cancelled" } };
+  }, "1");
+  assert.equal((await send("Run the command")).stopReason, "max_turn_requests");
+  assert.equal(requests[0]?.toolCall.kind, "execute");
+  assert.ok(requests[0]?.toolCall.title?.includes(command));
+  assert.deepEqual(await readdir(cwd), []);
+  assert.ok(updates.some(u => u.sessionUpdate === "tool_call_update" && u.status === "failed"));
+});
+
+test("T3 can start the stdio CLI outside this checkout and negotiate v1", { timeout: 15000 }, async t => {
+  const entry = fileURLToPath(new URL("../src/acp-cli.ts", import.meta.url));
+  const historyDirectory = await mkdtemp(join(tmpdir(), "harness-history-"));
+  t.after(() => rm(historyDirectory, { recursive: true, force: true }));
+  const child = spawn(process.execPath, [
+    "--import", import.meta.resolve("tsx"), entry, "--model", "first", "--model", "second",
+  ], { cwd: tmpdir(), env: { ...process.env, HARNESS_ACP_DIR: historyDirectory } });
+  const exited = once(child, "exit");
+  t.after(() => { if (child.exitCode === null) child.kill(); });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  async function request(id: number, method: string, params: object) {
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    const line = await lines.next();
+    assert.ok(!line.done, "Unexpected end of ACP output");
+    const reply = JSON.parse(line.value);
+    assert.equal(reply.id, id);
+    assert.equal(reply.error, undefined);
+    return reply.result;
+  }
+  const id = 2 ** 32;
+  const init = await request(id, "initialize", { protocolVersion: 2, clientCapabilities: {} });
+  assert.equal(init.protocolVersion, 1);
+  const result = await request(id + 1, "session/new", { cwd: tmpdir(), mcpServers: [] });
+  assert.equal(result.configOptions[0].currentValue, "first");
+  const changed = await request(id + 2, "session/set_config_option", {
+    sessionId: result.sessionId, configId: "model", value: "second",
+  });
+  assert.equal(changed.configOptions[0].currentValue, "second");
+  await request(id + 3, "session/close", { sessionId: result.sessionId });
+  child.stdin.end();
+  assert.deepEqual(await exited, [0, null]);
+});
+
+test("T3 previews literal edits before approval and guards workspace paths", async t => {
+  const model = script(
+    { toolName: "readFile", input: { filePath: "../outside" } },
+    { toolName: "editFile", input: {
+      filePath: "note", oldString: "hello", newString: "```\nreplacement", replaceAll: true,
+    } },
+    "declined",
+  );
+  const requests: RequestPermissionRequest[] = [];
+  const { send, updates, cwd } = await connect(t, model, request => {
+    requests.push(request);
+    return { outcome: { outcome: "selected", optionId: "reject" } };
+  });
+  await send("Inspect and edit");
+  assert.deepEqual(await readdir(cwd), []);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.toolCall.content?.[0]?.type, "diff");
+  assert.ok(updates.some(update => update.sessionUpdate === "tool_call_update" && update.status === "failed"
+    && String(update.rawOutput).includes("outside the workspace")));
+  const preview = updates.find(update => update.sessionUpdate === "agent_message_chunk");
+  assert.ok(preview?.content.type === "text");
+  assert.match(preview.content.text, /````\neditFile note \(replace all\)\n- hello\n\+ ```\n\+ replacement\n````/);
+});
+
+test("text attachments are passed inline and resource links stay references", async t => {
+  const model = script("received");
+  const { agent, sessionId } = await connect(t, model, () => assert.fail());
+  await agent.request(session.prompt, { sessionId, prompt: [
+    { type: "text", text: "Review" },
+    { type: "resource", resource: { uri: "file:///example", text: "included text" } },
+    { type: "resource_link", uri: "file:///reference-only", name: "Example" },
+  ] });
+  assert.match(JSON.stringify(model.doStreamCalls[0]?.prompt), /Review.*included text.*reference-only/);
+});
+
+async function reconnect(t: TestContext, historyDirectory: string, model: MockLanguageModelV3) {
+  const replay: SessionUpdate[] = [];
+  const permissions: RequestPermissionRequest[] = [];
+  const connection = client()
+    .onNotification(methods.client.session.update, ({ params }) => {
+      if (params._meta?.isReplay) replay.push(params.update);
+    })
+    .onRequest(methods.client.session.requestPermission, ({ params }) => {
+      permissions.push(params);
+      return { outcome: { outcome: "selected", optionId: "reject" } };
+    })
+    .connect(harnessAgent({ historyDirectory, models: ["one", "two"], modelFor: () => model }));
+  t.after(() => connection.close());
+  const { agent } = connection;
+  const init = await agent.request(methods.agent.initialize, { protocolVersion: 1, clientCapabilities: {} });
+  assert.ok(init.agentCapabilities?.loadSession);
+  assert.ok(init.agentCapabilities?.sessionCapabilities?.resume);
+  return { agent, replay, permissions };
+}
+
+test("load replays public history and restores tool context, reviews and model across restarts", async t => {
+  const first = await connect(t, script(write, "saved", "checked", "reviewed"), () =>
+    ({ outcome: { outcome: "selected", optionId: "allow" } }));
+  const { cwd, historyDirectory, sessionId } = first;
+  const params = { sessionId, cwd, mcpServers: [] };
+  assert.deepEqual((await first.agent.request(session.list, { cwd })).sessions, []);
+  await first.agent.request(session.prompt, { sessionId, prompt: [
+    { type: "text", text: "<t3_code_instructions>\nclient settings\n</t3_code_instructions>\n\n<user_request>\nSave a note\n</user_request>" },
+    { type: "text", text: "<runtime_info>client context</runtime_info>" },
+  ] });
+  await first.agent.request(session.setConfigOption, { sessionId, configId: "model", value: "two" });
+  await first.agent.request(session.close, { sessionId });
+  first.connection.close();
+  await writeFile(join(cwd, "note"), "replacement");
+  assert.equal((await stat(join(historyDirectory, "acp.sqlite"))).mode & 0o777, 0o600);
+
+  const model = script("follow-up");
+  const { agent, replay, permissions } = await reconnect(t, historyDirectory, model);
+  const { sessions } = await agent.request(session.list, { cwd });
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0]?.title, "Save a note");
+  assert.equal(sessions[0]?.cwd, await realpath(cwd));
+  assert.equal(sessions[0]?.sessionId, sessionId);
+  assert.deepEqual((await agent.request(session.list, { cwd: historyDirectory })).sessions, []);
+  await assert.rejects(agent.request(session.load, { ...params, cwd: historyDirectory }), RequestError);
+  assert.equal(replay.length, 0);
+
+  const result = await agent.request(session.load, { sessionId, cwd, mcpServers: [] });
+  assert.equal(result?.configOptions?.[0]?.currentValue, "two");
+  assert.equal(model.doStreamCalls.length, 0);
+  assert.deepEqual(permissions, []);
+  assert.equal(await readFile(join(cwd, "note"), "utf8"), "replacement");
+  const users = replay.filter(u => u.sessionUpdate === "user_message_chunk");
+  assert.deepEqual(users.map(u => u.content), [{ type: "text", text: "Save a note" }]);
+  assert.deepEqual(replay.filter(u => u.sessionUpdate.startsWith("tool_call")),
+    first.updates.filter(u => u.sessionUpdate.startsWith("tool_call")));
+  assert.match(JSON.stringify(replay), /saved.*checked.*reviewed/);
+  assert.doesNotMatch(JSON.stringify(replay), /client settings|Audit the saved solution/);
+
+  await agent.request(session.prompt, { sessionId, prompt: [{ type: "text", text: "Follow up" }] });
+  const input = JSON.stringify(model.doStreamCalls[0]?.prompt);
+  assert.match(input, /Save a note.*tool-call.*writeFile.*tool-result.*bytesWritten.*Audit the saved solution.*Follow up/);
+  const third = await reconnect(t, historyDirectory, script("third"));
+  await third.agent.request(session.load, params);
+  assert.equal(third.replay.filter(u => u.sessionUpdate === "user_message_chunk").length, 2);
+  assert.equal(third.replay.filter(u => u.sessionUpdate === "tool_call").length, 1);
+});
+
+test("resume skips replay, stale writers fail before inference and delete survives reconnect", async t => {
+  const first = await connect(t, script("original"), () => assert.fail());
+  const { cwd, sessionId, historyDirectory } = first;
+  const params = { cwd, sessionId, mcpServers: [] };
+  await first.send("First");
+  const model = script("second");
+  const { agent, replay } = await reconnect(t, historyDirectory, model);
+  await agent.request(session.resume, params);
+  assert.deepEqual(replay, []);
+  await agent.request(session.prompt, { sessionId, prompt: [{ type: "text", text: "Second" }] });
+  assert.match(JSON.stringify(model.doStreamCalls[0]?.prompt), /First.*original.*Second/);
+  await assert.rejects(first.send("stale"), /Reload it/);
+  await agent.request(session.delete, { sessionId });
+  await agent.request(session.delete, { sessionId });
+  await assert.rejects(first.send("resurrect"), /Reload it/);
+  const third = await reconnect(t, historyDirectory, script());
+  assert.deepEqual((await third.agent.request(session.list, {})).sessions, []);
+  await assert.rejects(third.agent.request(session.load, params), RequestError);
+});
