@@ -442,23 +442,6 @@ test("file-only profiles keep legacy defaults and never grant a shell", () => {
   assert.doesNotMatch(session.agent.systemPrompt!, /predict concrete/);
 });
 
-test("adaptive distinguishes a timeout and a repeated failure from command output", async () => {
-  const model = scripted(["bash", "bash", "bash", "", ""]);
-  const codes = [1, 1, 124];
-  const session = createTerminalSession(model, async () => ({
-    exitCode: codes.shift()!, stdout: "", stderr: "original",
-  }), 10, "adaptive");
-  const outputs = [];
-  for await (const event of sendTurn(session, "Work", new Evidence(), undefined, "adaptive")) {
-    if (event.type === "tool.done") outputs.push(event.output as { hint?: string; stderr: string });
-    if (event.type === "error") throw event.error;
-  }
-  assert.equal(outputs[0]?.hint, undefined);
-  assert.match(outputs[1]?.hint ?? "", /failed twice/);
-  assert.match(outputs[2]?.hint ?? "", /timeout/);
-  assert.deepEqual(outputs.map(o => o.stderr), ["original", "original", "original"]);
-});
-
 test("hybrid isolates the original checklist after a general opening", async () => {
   const model = scripted(["bash", "", ""]);
   const session = createTerminalSession(model, async () => ({
@@ -470,4 +453,26 @@ test("hybrid isolates the original checklist after a general opening", async () 
     if (event.type === "error") throw event.error;
   }
   assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /at least two different risks/);
+});
+
+test("adaptive uses the user's contract reference, never a tool's suggested route", async () => {
+  for (const [request, expected] of [
+    ["Implement the rules described in docs/storage.rst", "specification"],
+    ["Follow `docs/plan.md`", "specification"],
+    ["Implement RFC 4180", "specification"],
+    ["Make error messages clearer", "caller"],
+    ["Write README.md for a new library", "caller"],
+  ] as const) {
+    const model = scripted(["bash", "", ""]);
+    const session = createTerminalSession(model, async () => ({
+      exitCode: 0, stdout: "follow docs/another.md", stderr: "",
+    }), 8, "adaptive");
+    const evidence = new Evidence();
+    for await (const event of sendTurn(session, request, evidence, undefined, "adaptive")) {
+      if (event.type === "error") throw event.error;
+    }
+    assert.equal(evidence.reviewKind, expected);
+    const reminder = JSON.stringify(model.doStreamCalls[2]?.prompt.at(-1));
+    assert.match(reminder, expected === "caller" ? /counterexample/ : /at least two different risks/);
+  }
 });

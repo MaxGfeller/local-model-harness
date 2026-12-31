@@ -21,6 +21,7 @@ export class Evidence {
   worked = false;
   declined = false;
   auditing = false;
+  reviewKind?: "caller" | "specification" | "downstream";
 
   observe(event: SessionEvent) {
     if (event.type === "tool.error" && event.error.includes("ToolDeniedError")) this.declined = true;
@@ -75,13 +76,20 @@ export const adaptiveReminder = [
   "Repair only demonstrated defects, repeat relevant checks and summarize briefly.",
 ].join(" ");
 
-function reviewPrompt(variant: Profile) {
-  if (variant === "adaptive") {
-    return adaptiveReminder + " Use at most eight steps. Group quick checks and leave time to recheck any repair.";
-  }
-  if (variant === "downstream") return downstreamReminder;
-  return auditReminder;
+// Only the original request can select a review. Tool output, filenames on
+// disk and later recovery messages must not silently change the task.
+export function referencesContract(request: string) {
+  const explicit = /\b(?:acceptance criteria|conform to|comply with|as specified|according to the spec(?:ification)?|RFC[ -]?\d+)\b/i;
+  const source = /\b(?:follow|per|according to|defined by|described in|in|from)\s+[`"']?[^\s`"']+\.(?:md|mdx|rst|adoc|txt|pdf)\b/i;
+  return explicit.test(request) || source.test(request);
 }
+
+function reviewKind(variant: Profile, request: string) {
+  if (variant === "adaptive" && !referencesContract(request)) return "caller";
+  return variant === "downstream" ? "downstream" : "specification";
+}
+
+const reviews = { caller: adaptiveReminder, specification: auditReminder, downstream: downstreamReminder };
 
 export const splitReminder =
   "Two replies were cut off. Use the next tool call to save ONE small self-contained part now. " +
@@ -91,13 +99,14 @@ export const splitReminder =
 // and spends steps from the original turn budget.
 function continuation(
   variant: Profile, evidence: Evidence, result: string, reason: string | undefined,
-  toolReturned: boolean, remaining: number, hasVerify: boolean,
+  toolReturned: boolean, remaining: number, hasVerify: boolean, request: string,
 ) {
   // An audit is terminal. Repeated cutoffs retain the smaller-write cap.
   if (evidence.auditing) return;
   if (auditsChanges(variant) && evidence.worked && result === "complete" && evidence.continuations < 2) {
     evidence.auditing = true;
-    const reminder = reviewPrompt(variant);
+    evidence.reviewKind = reviewKind(variant, request);
+    const reminder = reviews[evidence.reviewKind];
     return { maxSteps: Math.min(remaining, 8), reminder };
   }
   const first = !evidence.reminded;
@@ -158,6 +167,7 @@ export async function* sendTurn(
   if (variant === "targets" && hasTarget(prompt)) {
     prompt += "\n\nHarness reminder: " + targetReminder;
   }
+  const request = prompt;
   const { agent } = session;
   let current = session;
   let model = agent.model;
@@ -200,7 +210,7 @@ export async function* sendTurn(
           reminder: "No command ran. If the task is actionable, use a tool now to perform it and check the result. Otherwise explain the blocker.",
         };
       } else {
-        next = continuation(variant, evidence, done.result, finishReason, toolReturned, remaining, !!agent.tools?.verify);
+        next = continuation(variant, evidence, done.result, finishReason, toolReturned, remaining, !!agent.tools?.verify, request);
       }
     }
     if (!next) {

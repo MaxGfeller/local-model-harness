@@ -48,13 +48,13 @@ export function createSession(
 ) {
   const run = hostBash(directory);
   const { tools, prompt } = settings[variant];
-  const extras = profileInstructions(variant);
+  const extras = prompts[prompt];
   return session(
     model,
     {
       ...(tools !== "bash" && createWorkspaceTools(directory)),
       ...(tools === "project" && { search: searchTool(directory) }),
-      bash: bashTool(run, variant === "bounded" ? "bounded" : undefined, variant === "adaptive"),
+      bash: bashTool(run, variant === "bounded" ? "bounded" : undefined),
       ...(prompt === "verify" && { verify: verificationTool(run) }),
     },
     (call) => ["readFile", "listFiles", "search"].includes(call.toolName) || confirm(call),
@@ -142,16 +142,6 @@ const prompts = {
   verify: checkInstructions,
 };
 
-function profileInstructions(variant: Profile) {
-  const prompt = prompts[settings[variant].prompt];
-  if (variant === "adaptive") {
-    return prompt + " Read referenced specifications. Preserve the exact meaning of user data across representations " +
-      "(names, units, precision and ordering). Check interactions between explicit choices, defaults and inherited state. " +
-      "Use short timeouts on small probes before running expensive checks.";
-  }
-  return prompt;
-}
-
 function terminalInstructions(variant: Profile) {
   const { prompt, tools } = settings[variant];
   if (prompt === "contract" || prompt === "focused") {
@@ -159,8 +149,7 @@ function terminalInstructions(variant: Profile) {
   }
   if (tools !== "project") {
     const base = "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
-    const extras = profileInstructions(variant);
-    return extras ? base + "\n" + extras : base;
+    return prompts[prompt] ? base + "\n" + prompts[prompt] : base;
   }
   return "You are in an isolated terminal environment. Use file tools to inspect and change code, Bash to build and test. Complete the task in the environment and verify the result." +
     (prompt === "verify" ? "\n" + checkInstructions : "");
@@ -178,7 +167,7 @@ export function createTerminalSession(
     model,
     {
       ...(tools === "project" && createContainerTools(execute)),
-      bash: bashTool(execute, variant === "bounded" ? "bounded" : undefined, variant === "adaptive"),
+      bash: bashTool(execute, variant === "bounded" ? "bounded" : undefined),
       ...(prompt === "verify" && { verify: verificationTool(execute) }),
     },
     () => true,
