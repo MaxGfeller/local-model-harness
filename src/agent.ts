@@ -1,5 +1,6 @@
 import { Agent, Session, type ApproveFn } from "@openharness/core";
 import type { LanguageModel, ToolSet } from "ai";
+import { planTool } from "./criteria.js";
 import { bashTool, hostBash, type RunCommand } from "./bash.js";
 import { createContainerTools } from "./container-tools.js";
 import { checkInstructions, verificationTool } from "./verification.js";
@@ -48,16 +49,17 @@ export function createSession(
 ) {
   const run = hostBash(directory);
   const { tools, prompt } = settings[variant];
-  const extras = prompts[prompt];
+  const extras = profileInstructions(variant);
   return session(
     model,
     {
       ...(tools !== "bash" && createWorkspaceTools(directory)),
       ...(tools === "project" && { search: searchTool(directory) }),
       bash: bashTool(run, variant === "bounded" ? "bounded" : undefined),
+      ...(variant === "tracked" && { plan: planTool() }),
       ...(prompt === "verify" && { verify: verificationTool(run) }),
     },
-    (call) => ["readFile", "listFiles", "search"].includes(call.toolName) || confirm(call),
+    (call) => ["readFile", "listFiles", "search", "plan"].includes(call.toolName) || confirm(call),
     maxSteps,
     "Work in the selected project. Use Bash for commands and run relevant tests to verify changes." +
       (extras ? "\n" + extras : ""),
@@ -145,6 +147,12 @@ const prompts = {
   verify: checkInstructions,
 };
 
+function profileInstructions(variant: Profile) {
+  const prompt = prompts[settings[variant].prompt];
+  if (variant !== "tracked") return prompt;
+  return prompt + " For multi-part requests, use plan before implementing to record the required outcomes. Skip it for simple tasks.";
+}
+
 function terminalInstructions(variant: Profile) {
   const { prompt, tools } = settings[variant];
   if (prompt === "contract" || prompt === "focused") {
@@ -152,7 +160,8 @@ function terminalInstructions(variant: Profile) {
   }
   if (tools !== "project") {
     const base = "You are in an isolated terminal environment. Use Bash to inspect, edit, build and test the project. Complete the task in the environment and verify the result.";
-    return prompts[prompt] ? base + "\n" + prompts[prompt] : base;
+    const extras = profileInstructions(variant);
+    return extras ? base + "\n" + extras : base;
   }
   return "You are in an isolated terminal environment. Use file tools to inspect and change code, Bash to build and test. Complete the task in the environment and verify the result." +
     (prompt === "verify" ? "\n" + checkInstructions : "");
@@ -171,6 +180,7 @@ export function createTerminalSession(
     {
       ...(tools === "project" && createContainerTools(execute)),
       bash: bashTool(execute, variant === "bounded" ? "bounded" : undefined),
+      ...(variant === "tracked" && { plan: planTool() }),
       ...(prompt === "verify" && { verify: verificationTool(execute) }),
     },
     () => true,

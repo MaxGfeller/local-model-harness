@@ -1,5 +1,6 @@
 import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
 import { auditsChanges, profile, recoversCutoff, splitsWrites, type Profile } from "./profile.js";
+import { Criteria } from "./criteria.js";
 import { bashTool, type RunCommand } from "./bash.js";
 
 export function verificationTool(run: RunCommand) {
@@ -15,6 +16,7 @@ export const checkInstructions =
 
 export class Evidence {
   status: "none" | "passed" | "failed" = "none";
+  readonly criteria = new Criteria();
   checks = 0;
   continuations = 0;
   get reminded() { return this.continuations > 0; }
@@ -25,6 +27,7 @@ export class Evidence {
   observe(event: SessionEvent) {
     if (event.type === "tool.error" && event.error.includes("ToolDeniedError")) this.declined = true;
     if (event.type !== "tool.done" && event.type !== "tool.error") return;
+    if (event.type === "tool.done" && event.toolName === "plan") this.criteria.replace(event.output);
     if (event.toolName === "verify") {
       this.checks++;
       const success = event.type === "tool.done" && (event.output as { exitCode: number }).exitCode === 0;
@@ -75,7 +78,8 @@ export const adaptiveReminder = [
   "Repair only demonstrated defects, repeat relevant checks and summarize briefly.",
 ].join(" ");
 
-function reviewPrompt(variant: Profile) {
+function reviewPrompt(variant: Profile, evidence: Evidence) {
+  if (variant === "tracked") return adaptiveReminder + evidence.criteria.reminder();
   if (variant === "adaptive") return adaptiveReminder;
   if (variant === "downstream") return downstreamReminder;
   return auditReminder;
@@ -95,7 +99,7 @@ function continuation(
   if (evidence.auditing) return;
   if (auditsChanges(variant) && evidence.worked && result === "complete" && evidence.continuations < 2) {
     evidence.auditing = true;
-    const reminder = reviewPrompt(variant);
+    const reminder = reviewPrompt(variant, evidence);
     return { maxSteps: Math.min(remaining, 8), reminder };
   }
   const first = !evidence.reminded;

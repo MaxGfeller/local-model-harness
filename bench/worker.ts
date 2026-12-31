@@ -151,6 +151,7 @@ send({
     maxOutputTokens: provider === "openrouter" && !providerLimit ? outputLimit() : null,
     recoveryMaxOutputTokens: recoveryModel ? extendedLimit : undefined,
     lengthStops: calls.filter((call) => call.finishReason === "length").length,
+    criteria: evidence.criteria.count,
     checks: evidence.checks,
     checkStatus: evidence.status,
     reminded: evidence.reminded,
