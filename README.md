@@ -1,6 +1,6 @@
 # Local Model Harness
 
-A terminal coding agent for local, tool-capable Ollama models. [OpenHarness](https://github.com/MaxGfeller/open-harness) runs the conversation and tool loop. [Pi TUI](https://github.com/earendil-works/pi/tree/main/packages/tui) provides the editor, terminal scrollback and streamed Markdown.
+A coding agent for local, tool-capable Ollama models. Run it in the terminal or [inside T3 Code](#use-in-t3-code). [OpenHarness](https://github.com/MaxGfeller/open-harness) runs the conversation and tool loop. [Pi TUI](https://github.com/earendil-works/pi/tree/main/packages/tui) provides the terminal interface.
 
 ## Run
 
@@ -24,6 +24,35 @@ For hosted inference, set `OPENROUTER_API_KEY` in the environment or in the igno
 
 The local client connects to Ollama at `http://127.0.0.1:11434/v1`. A custom `OLLAMA_HOST` changes where prompts and file contents go. Use a local server and a locally installed model to keep them on your machine.
 
+## Use in T3 Code
+
+The [Agent Client Protocol](https://agentclientprotocol.com/) entry point runs over stdio. T3 Code launches the harness in the thread's workspace. The harness runs Ollama, the same guarded file tools, host Bash and the [same verification steps](#how-a-turn-works) as the terminal.
+
+1. On the machine running the T3 Code server, start Ollama and choose an installed model with tool support. Run these commands in this checkout.
+
+   ```sh
+   pnpm install --frozen-lockfile
+   pnpm build
+   node -p 'process.execPath'
+   node -p 'require("node:path").resolve("dist/src/acp-cli.js")'
+   ```
+
+2. In **Settings → Providers → Add provider**, choose the manual **Local command** option. Name it **Local Model Harness**. Use the first printed path as the executable and the second as the first argument. Enter arguments on separate rows without shell quoting. See [T3 Code's ACP guide](https://t3.codes/docs/providers-acp).
+3. Optionally add `--model` and a model name as two more rows. Repeat the pair for each model you want in the picker. The first is the default. With no arguments after the script path, the harness uses `OLLAMA_MODEL` or `muse-glimmer-1.5:latest`. You can also pass `--max-steps` and a positive integer.
+4. Start a thread, select **Local Model Harness** and a model, and choose **Supervised**. Try “Read the README and summarize it.” Then ask for a small edit and check the proposal before approving it.
+
+**Check the thread's permission mode.** The agent requests approval for every write, edit, deletion and Bash command. T3 Code can answer automatically, including in Full access. Host Bash can access files outside the workspace and the network. Stop cancels generation and pending approvals. Changes already made stay on disk.
+
+The ACP process supports text, text resources and model switching. It does not start client-supplied MCP servers or use OpenRouter. T3 Code manages its own thread history and may use a separate provider for features such as titles. Rebuild after source changes and start a fresh thread. For development, `pnpm --silent acp` runs the TypeScript source directly. Only ACP messages belong on stdout.
+
+### Resume a T3 Code conversation
+
+Start a new thread after upgrading. The harness saves each completed turn, including tool results, and remembers the selected model. Reopen the thread in the same workspace and send a follow-up, even after restarting T3 Code. Loading history never reruns tools or requests old approvals. If the saved model is no longer configured, the harness uses the provider's default.
+
+The harness cannot recover sessions from before this upgrade. Cancelled or failed turns are excluded from its saved context. Any file changes already made remain on disk.
+
+**Prompts, model messages and tool output can contain sensitive data.** The harness stores them in plain text in `~/.local-model-harness/acp.sqlite` on the T3 Code server, with owner-only file permissions. Set `HARNESS_ACP_DIR` to an absolute directory in the provider's environment to change the location. Closing a session keeps the saved copy. ACP clients can list sessions with `session/list`, replay them with `session/load`, reconnect without replay with `session/resume` or remove the harness copy with `session/delete`.
+
 ## Work with the agent
 
 Try asking “List the files here, read the README and suggest one small improvement.” Follow up with “Apply that change.”
@@ -45,7 +74,7 @@ Try `pnpm start --tool-output compact` to limit Bash output to 4 KiB across both
 
 The dedicated file tools reject paths outside the workspace, links, special files, `.git`, `.env` and `.env.*`. These restrictions apply only to the file tools. Use a trusted workspace.
 
-Conversations live in memory. Each turn allows 500 model steps by default. One step can issue multiple tool calls. Override it with `pnpm start --max-steps 1000` or `HARNESS_MAX_STEPS`. The model's context window can fill sooner. Use `/clear` to start over.
+Terminal conversations (`pnpm start`) live in memory. Each turn allows 500 model steps by default. One step can issue multiple tool calls. Override it with `pnpm start --max-steps 1000` or `HARNESS_MAX_STEPS`. The model's context window can fill sooner. Use `/clear` to start over.
 
 ### How a turn works
 
