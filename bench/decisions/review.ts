@@ -1,4 +1,4 @@
-import { reviewReminder, splitReminder as split } from "../../src/verification.js";
+import { finalReminder, reviewReminder, splitReminder as split } from "../../src/verification.js";
 import { request } from "./ollama.js";
 import { excerpt } from "../../src/progress.js";
 import type { ModelMessage } from "ai";
@@ -28,14 +28,6 @@ export function loadSnapshot(path: string): Snapshot {
 export const policies = ["control", "always", "weak", "route", "tuned"] as const;
 export const auditPolicies = ["audit", "independent", "interactions", "adaptive", "paired", "compact", "challenge"] as const;
 export const rescuePolicies = ["split", "salvage"] as const;
-
-const auditReminder = [
-  "Audit the saved solution against the original request and any referenced specifications.",
-  "Read the implementation. Look for assumptions about valid inputs at representation boundaries.",
-  "Consider unusual but legal names, inherited properties, byte vs character offsets, split input, ordering and transitive effects where applicable.",
-  "Use the actual interfaces to run discriminating assertions. Test at least two different risks.",
-  "Fix only demonstrated defects. Re-run checks, then summarize briefly.",
-].join(" ");
 
 const strategies = {
   syntax: "Check the input grammar. Derive valid and invalid near-neighbors from the spec. Test empty, repeated or misplaced delimiters, ambiguous tokens and boundaries. Reject only what the spec excludes.",
@@ -128,7 +120,7 @@ const challengeReminder = [
 
 // Hold the eight-step allowance fixed to isolate the instruction change.
 const interactionReminder = [
-  auditReminder,
+  finalReminder,
   "Include a small hand-worked example where rules interact or earlier decisions must be reconsidered.",
   "Check every output against your prediction. Reserve time to test the last edit.",
   "Run tests directly without piping through tail or other commands that mask failures.",
@@ -154,7 +146,7 @@ export async function planReview(policy: string, snapshot: Snapshot, steps: numb
   if (policy === "audit" || policy === "independent") {
     const freshContext = policy === "independent";
     const original = freshContext ? "Original request:\n" + snapshot.instruction + "\n\n" : "";
-    return { policy, freshContext, reminder: original + auditReminder };
+    return { policy, freshContext, reminder: original + finalReminder };
   }
   if (policy === "always") return { policy, reminder: instruction(generic) };
   if (policy !== "weak" && policy !== "tuned" && policy !== "route" && policy !== "salvage") throw new Error("Unknown review policy: " + policy);

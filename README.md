@@ -49,7 +49,7 @@ Conversations live in memory. Each turn allows 500 model steps by default. One s
 
 ### How a turn works
 
-The same agent handles every task. It inspects relevant code and callers, predicts concrete outcomes, makes changes and checks the saved work. After a completed turn that used Bash or changed files, the agent can spend up to eight remaining steps testing an unverified assumption through the public interface. All commands and changes still require approval. Ordinary chat skips the review.
+The same agent handles every task. It inspects relevant code and callers, predicts concrete outcomes, makes changes and checks the saved work. After using Bash or changing files, the agent checks an untested assumption through the public interface. It then examines the saved solution for two additional risks against the requirements. Each check uses at most eight steps from the original budget. Both use the same approvals. Ordinary chat skips these checks.
 
 When a reply hits the output limit, the agent checks what actually reached disk. If a second reply is cut off after work began, it asks for smaller writes within eight remaining steps. It never replays partial commands. Cancellation, a denied approval or a model error suppresses follow-ups.
 

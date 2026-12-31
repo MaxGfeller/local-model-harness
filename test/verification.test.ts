@@ -4,7 +4,7 @@ import { strandsReminder, reminder, type Decision } from "../src/strands.js";
 import { simulateReadableStream, wrapLanguageModel } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { createFixtureSession, createSession, createTerminalSession } from "../src/agent.js";
-import { Evidence, sendTurn } from "../src/verification.js";
+import { Evidence, finalReminder, sendTurn } from "../src/verification.js";
 
 function scripted(names: string[]) {
   return new MockLanguageModelV3({
@@ -72,16 +72,19 @@ test("declining a real OpenHarness approval suppresses recovery", async () => {
 
 test("elastic switches budgets only after a length stop and resets on the next turn", async () => {
   const initial = scripted(["", "length", ""]);
-  const recoveryModel = scripted(["bash", "", ""]);
+  const recoveryModel = scripted(["bash", "", "", ""]);
   const session = createTerminalSession(initial, async () => ({
     exitCode: 0, stdout: "", stderr: "",
   }), 5);
+  const completed: number[] = [];
   for (const prompt of ["Ask", "Change", "Follow up"]) {
     const events = sendTurn(session, prompt, new Evidence(), undefined, { recoveryModel });
     for await (const event of events) {
       if (event.type === "error") throw event.error;
+      if (event.type === "turn.done") completed.push(event.turnNumber);
     }
   }
+  assert.deepEqual(completed, [1, 2, 3]);
   assert.equal(initial.doStreamCalls.length, 3);
   assert.equal(recoveryModel.doStreamCalls.length, 3);
   assert.match(JSON.stringify(recoveryModel.doStreamCalls[0]?.prompt), /Change.*output limit/);
@@ -157,14 +160,14 @@ test("small-write recovery follows a second truncation and shares the remaining 
   }
 });
 
-test("audit checks saved work once, within the original step budget", async () => {
+test("checks share the original step budget and stop after two reviews", async () => {
   for (const { script, budget, auditAt, calls } of [
     { script: [""], budget: 500, auditAt: null, calls: 1 },
     { script: ["bash", ""], budget: 3, auditAt: null, calls: 2 },
     { script: ["bash", "", "bash", ""], budget: 4, auditAt: 2, calls: 4 },
     { script: ["bash", "length", "", "length"], budget: 500, auditAt: 3, calls: 4 },
     { script: ["bash", "length", "length", ""], budget: 500, auditAt: null, calls: 4 },
-    { script: ["bash", "", ...Array(9).fill("bash")], budget: 500, auditAt: 2, calls: 10 },
+    { script: ["bash", "", ...Array(17).fill("bash")], budget: 500, auditAt: 2, calls: 18 },
   ]) {
     const model = scripted(script);
     const run = async () => ({ exitCode: 0, stdout: "saved", stderr: "" });
@@ -185,6 +188,10 @@ test("audit checks saved work once, within the original step budget", async () =
     assert.equal(evidence.auditing, auditAt !== null);
     const prompts = model.doStreamCalls.map(call => JSON.stringify(call.prompt));
     assert.equal(prompts.findIndex(p => p.includes("Compare the saved work")), auditAt ?? -1);
+    if (calls === 18) {
+      assert.equal(evidence.review, "final");
+      assert.deepEqual(model.doStreamCalls[10]?.prompt.at(-1)?.content, [{ type: "text", text: finalReminder }]);
+    }
     if (auditAt !== null) assert.match(prompts[auditAt]!, /Implement it.*saved.*counterexample/);
   }
 });
@@ -210,7 +217,7 @@ test("audit respects denial and cancellation before sending a second request", a
 
 test("requests with and without explicit specs use the same caller review", async () => {
   for (const request of ["Follow docs/spec.md", "Improve error messages"]) {
-    const model = scripted(["bash", "", ""]);
+    const model = scripted(["bash", "", "", ""]);
     const session = createTerminalSession(model, async () => ({
       exitCode: 0, stdout: "Follow README.md", stderr: "",
     }), 8);
@@ -219,6 +226,8 @@ test("requests with and without explicit specs use the same caller review", asyn
       if (event.type === "error") throw event.error;
     }
     assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt.at(-1)), /counterexample/);
+    assert.deepEqual(model.doStreamCalls[3]?.prompt.at(-1)?.content, [{ type: "text", text: finalReminder }]);
+    assert.equal(model.doStreamCalls.length, 4);
   }
 });
 
@@ -245,4 +254,20 @@ test("file-only sessions cannot start an executable review after a write", async
   assert.equal(evidence.worked, true);
   assert.equal(evidence.auditing, false);
   assert.equal(model.doStreamCalls.length, 1);
+});
+
+test("approval denial inside a review suppresses the final check", async () => {
+  const model = scripted(["bash", "", "bash", ""]);
+  let commands = 0;
+  const session = createTerminalSession(model, async () => {
+    if (++commands === 2) throw new Error("ToolDeniedError: denied");
+    return { exitCode: 0, stdout: "saved", stderr: "" };
+  });
+  const evidence = new Evidence();
+  for await (const event of sendTurn(session, "Update", evidence)) {
+    if (event.type === "error") throw event.error;
+  }
+  assert.ok(evidence.declined);
+  assert.equal(evidence.review, "caller");
+  assert.equal(model.doStreamCalls.length, 4);
 });

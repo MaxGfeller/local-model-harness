@@ -109,7 +109,9 @@ export function startTerminal(
         if (controller.signal.aborted) continue;
         if (evidence.continuations > announcedFollowUp) {
           announcedFollowUp = evidence.continuations;
-          if (evidence.auditing) {
+          if (evidence.review === "final") {
+            transcript.notice("Checking the saved result against the original requirements…");
+          } else if (evidence.review === "caller") {
             transcript.notice("Checking an untested case from the caller’s perspective…");
           } else if (announcedFollowUp === 2) {
             transcript.notice("Output limit reached twice. Trying smaller writes for up to 8 more steps.");

@@ -6,7 +6,9 @@ export class Evidence {
   get reminded() { return this.continuations > 0; }
   worked = false;
   declined = false;
-  auditing = false;
+  review?: "caller" | "final";
+  get auditing() { return this.review !== undefined; }
+
   observe(event: SessionEvent) {
     if (event.type === "tool.error" && event.error.includes("ToolDeniedError")) this.declined = true;
     if (event.type !== "tool.done" && event.type !== "tool.error") return;
@@ -36,6 +38,14 @@ export const reviewReminder = [
   "Repair only demonstrated defects, repeat relevant checks and summarize briefly.",
 ].join(" ");
 
+export const finalReminder = [
+  "Audit the saved solution against the original request and any referenced specifications.",
+  "Read the implementation. Look for assumptions about valid inputs at representation boundaries.",
+  "Consider unusual but legal names, inherited properties, byte vs character offsets, split input, ordering and transitive effects where applicable.",
+  "Use the actual interfaces to run discriminating assertions. Test at least two different risks.",
+  "Fix only demonstrated defects. Re-run checks, then summarize briefly.",
+].join(" ");
+
 export const splitReminder =
   "Two replies were cut off. Use the next tool call to save ONE small self-contained part now. " +
   "Keep every command under 500 tokens. Build up the solution across commands, then test and finish briefly.";
@@ -45,7 +55,12 @@ export const splitReminder =
 function continuation(
   evidence: Evidence, result: string, reason: string | undefined, remaining: number, canReview: boolean,
 ) {
-  // A review is terminal, even if the model hits another output limit.
+  // The caller check can spend its last step on an edit. Give the final
+  // check a chance to catch incomplete repairs, still within the turn limit.
+  if (evidence.review === "caller" && (result === "complete" || result === "max_steps")) {
+    evidence.review = "final";
+    return { maxSteps: Math.min(remaining, 8), reminder: finalReminder };
+  }
   if (evidence.auditing || evidence.continuations >= 2) return;
   if (result === "stopped" && reason === "length") {
     if (!evidence.reminded) {
@@ -57,7 +72,7 @@ function continuation(
     if (evidence.worked) return { maxSteps: Math.min(remaining, 8), reminder: splitReminder };
   }
   if (canReview && evidence.worked && result === "complete") {
-    evidence.auditing = true;
+    evidence.review = "caller";
     return { maxSteps: Math.min(remaining, 8), reminder: reviewReminder };
   }
 }

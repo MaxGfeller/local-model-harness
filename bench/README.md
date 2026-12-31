@@ -95,7 +95,7 @@ pnpm benchmark:review --summary --round 101 --round 102
 pnpm -s benchmark:review --report --round 101 --round 102 > bench-results/pairs.csv
 ```
 
-The normal capture stops before the caller review. Use `--after-review` consistently across capture, replay and reporting to evaluate an additional review on the live result. The two sets of workspaces are separate.
+The normal capture stops before the caller review. The live agent follows that review with one final checklist. Use `--after-review` consistently across capture, replay and reporting to evaluate an additional review on the live result. The two sets of workspaces are separate.
 
 ```sh
 pnpm benchmark:review --suite coding --after-review --round 101 --capture-only
@@ -113,7 +113,7 @@ The worker saves the final `/app` tree and conversation without reasoning before
 | `route` | Ask Strands to choose a grammar, differential, sequence or integration check. |
 | `tuned` | Use the same question as `weak` and review at a score of 0.30 or above. |
 
-The default run captures solutions and runs the five policies above. Three additional policies compare checklists. `audit` asks for executable checks of two risks in the saved solution. `independent` starts with only the request, the same checklist and the saved files. `interactions` extends the retained checklist with hand-worked cases and direct test exit checks.
+The default run captures solutions and runs the five policies above. Additional policies compare checklists. `challenge` derives predictions from specifications and existing callers. `audit` asks for executable checks of two risks in the saved solution. `independent` starts with only the request, the same checklist and the saved files. `interactions` extends the retained checklist with hand-worked cases and direct test exit checks.
 
 ```sh
 pnpm benchmark:review --suite hard --round 101 --capture-only
@@ -272,7 +272,7 @@ The eight original tasks disable container networking at runtime, allow 900 seco
 
 ## Agent behavior
 
-All live tasks use the same implementation guidance, cutoff recovery and caller review. The CLI uses workspace file tools and approved Bash. Harbor runs commands only in the trial container. The file-only fixtures cannot execute checks. No agent receives hidden grades during implementation or review.
+The agent shares one loop across tasks. After implementation, it probes a counterexample as a caller and then checks the saved result against the requirements. Each review can spend eight remaining steps. The second check can catch a last-step edit even when the caller review used its full allowance. The CLI uses workspace file tools and approved Bash. Harbor runs commands only in the trial container. The file-only fixtures cannot execute checks. No agent receives hidden grades during implementation or review.
 
 Compare changes by running the same command at each Git revision. The [experiment log](experiments/README.md) retains results for historical configurations. Use their recorded revisions when reproducing them.
 
