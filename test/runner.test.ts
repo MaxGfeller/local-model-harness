@@ -214,3 +214,28 @@ test("provider-default streaming exposes repetitive reasoning and preserves the 
   assert.equal(commands, 1);
   assert.equal(requests, 2);
 });
+
+test("a literal NUL in a command is recoverable before it reaches the runner", async t => {
+  const { createModel } = await import("../src/model.js");
+  const { createTerminalSession } = await import("../src/agent.js");
+  const requests: string[] = [];
+  const commands: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    requests.push(String(init.body));
+    if (requests.length > 2) return reply({ content: "Done" }, "stop");
+    const command = requests.length === 1 ? "printf 'a\0b'" : "printf 'a\\0b'";
+    return reply({ tool_calls: [{
+      index: 0, id: "command-" + requests.length, type: "function",
+      function: { name: "bash", arguments: JSON.stringify({ command }) },
+    }] }, "tool_calls");
+  });
+  const session = createTerminalSession(createModel("ollama", "test"), async command => {
+    commands.push(command);
+    return { exitCode: 0, stdout: "", stderr: "" };
+  }, 3);
+  for await (const event of session.send("Check binary input")) {
+    if (event.type === "error") throw event.error;
+  }
+  assert.match(requests[1]!, /literal NUL/);
+  assert.deepEqual(commands, ["printf 'a\\0b'"]);
+});

@@ -26,7 +26,11 @@ export function bashTool(run: RunCommand, mode: ToolOutput | "bounded" = toolOut
     description:
       "Run a non-interactive Bash command. Each call starts in the initial working directory. Check exitCode, stdout and stderr.",
     inputSchema: z.object({
-      command: z.string().min(1),
+      // A NUL cannot be transported in a process argument. Reject the tool
+      // input before approval or execution so the model can correct it.
+      command: z.string().min(1).refine(text => !text.includes("\0"), {
+        message: "Bash cannot accept a literal NUL byte. Generate it inside the command using an escape sequence.",
+      }),
       timeoutMs: z.number().int().min(1000).max(300000).default(60000),
     }),
     execute: async ({ command, timeoutMs }, { abortSignal }) => {
