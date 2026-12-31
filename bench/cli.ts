@@ -99,14 +99,6 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
   if (values.oracle) throw new Error("--oracle requires a Harbor suite.");
   const full = projects.flatMap(tasksFor);
   const all = [...full, marathon()];
-  if (values.list)
-    return console.table(
-      all.map((t) => ({
-        task: t.id,
-        turns: t.turns.length,
-        checks: t.turns.at(-1)!.checks.length,
-      })),
-    );
   const suites = {
     full,
     marathon: [marathon()],
@@ -120,6 +112,14 @@ Use pnpm benchmark:compare BEFORE_DIR AFTER_DIR for Harbor jobs.`);
       return task;
     }) ?? suites[suite as keyof typeof suites];
   if (!Array.isArray(tasks) || !tasks.length) throw new Error("Unknown or empty suite.");
+  if (values.list)
+    return console.table(
+      tasks.map((t) => ({
+        task: t.id,
+        turns: t.turns.length,
+        checks: t.turns.at(-1)!.checks.length,
+      })),
+    );
   const repeat = positive(values.repeat);
   const provider = parseProvider(values.provider);
   if (provider !== "openrouter" && values["max-output-tokens"] !== undefined)
