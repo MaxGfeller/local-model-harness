@@ -7,14 +7,14 @@ import { createFixtureSession, createSession, createTerminalSession } from "../s
 import { defaultProfile, fixtureProfile } from "../src/profile.js";
 import { Evidence, hasTarget, sendTurn } from "../src/verification.js";
 
-function scripted(names: string[], inputs: unknown[] = []) {
+function scripted(names: string[]) {
   return new MockLanguageModelV3({
     doStream: names.map((name, i) => ({
       stream: simulateReadableStream({
         chunks: [
           ...(name && name !== "length" ? [{
             type: "tool-call" as const, toolCallId: String(i), toolName: name,
-            input: JSON.stringify(inputs[i] ?? { command: "check" }),
+            input: JSON.stringify({ command: "check" }),
           }] : []),
           {
             type: "finish",
@@ -440,31 +440,6 @@ test("file-only profiles keep legacy defaults and never grant a shell", () => {
   const session = createFixtureSession(".", scripted([]));
   assert.equal(session.agent.tools?.bash, undefined);
   assert.doesNotMatch(session.agent.systemPrompt!, /predict concrete/);
-});
-
-test("checked skips review only for a fully covered plan on the saved work", async () => {
-  for (const covers of [[1, 2], [1]]) {
-    const model = scripted(["plan", "bash", "verify", "", ""], [
-      { criteria: ["Valid output", "Failed input"] }, { command: "edit" }, { command: "test", covers },
-    ]);
-    const calls: string[] = [];
-    const session = createTerminalSession(model, async (command) => {
-      calls.push(command);
-      return { exitCode: 0, stderr: "", stdout: "" };
-    }, 12, "checked");
-    const evidence = new Evidence();
-    for await (const event of sendTurn(session, "Implement", evidence, undefined, "checked")) {
-      if (event.type === "error") throw event.error;
-    }
-    assert.deepEqual(calls, ["edit", "test"]);
-    assert.equal(evidence.criteria.checked, covers.length);
-    assert.equal(evidence.auditing, covers.length < 2);
-    if (evidence.auditing) {
-      const reminder = JSON.stringify(model.doStreamCalls[4]?.prompt.at(-1));
-      assert.match(reminder, /Failed input/);
-      assert.doesNotMatch(reminder, /Valid output/);
-    }
-  }
 });
 
 test("adaptive distinguishes a timeout and a repeated failure from command output", async () => {

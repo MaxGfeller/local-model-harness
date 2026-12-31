@@ -22,7 +22,6 @@ function diffLine(value: unknown, prefix: string) {
 }
 
 function toolLabel({ toolName, input }: ToolCallInfo) {
-  if (toolName === "plan") return "plan  " + plain(JSON.stringify(input));
   if (toolName === "bash" || toolName === "verify")
     return toolName + "  " + plain(String((input as { command?: string })?.command));
   const args = input as { filePath?: string; dirPath?: string };

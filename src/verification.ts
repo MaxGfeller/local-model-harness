@@ -1,6 +1,5 @@
 import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
 import { auditsChanges, profile, recoversCutoff, splitsWrites, type Profile } from "./profile.js";
-import { Criteria } from "./criteria.js";
 import { bashTool, type RunCommand } from "./bash.js";
 
 export function verificationTool(run: RunCommand) {
@@ -16,8 +15,6 @@ export const checkInstructions =
 
 export class Evidence {
   status: "none" | "passed" | "failed" = "none";
-  readonly criteria = new Criteria();
-  private readonly pendingChecks = new Set<string>();
   checks = 0;
   continuations = 0;
   get reminded() { return this.continuations > 0; }
@@ -26,25 +23,15 @@ export class Evidence {
   auditing = false;
 
   observe(event: SessionEvent) {
-    if (event.type === "tool.start" && event.toolName === "verify") this.pendingChecks.add(event.toolCallId);
     if (event.type === "tool.error" && event.error.includes("ToolDeniedError")) this.declined = true;
     if (event.type !== "tool.done" && event.type !== "tool.error") return;
-    if (event.type === "tool.done" && event.toolName === "plan") {
-      this.pendingChecks.clear();
-      this.criteria.replace(event.output);
-    }
     if (event.toolName === "verify") {
       this.checks++;
-      // A late result from a check started before a write is stale.
-      if (this.pendingChecks.delete(event.toolCallId))
-        this.criteria.record(event.type === "tool.done" ? event.output : undefined);
       const success = event.type === "tool.done" && (event.output as { exitCode: number }).exitCode === 0;
       this.status = success ? "passed" : "failed";
     } else if (["bash", "editFile", "writeFile", "deleteFile"].includes(event.toolName)) {
       // A general command can change files even if it eventually fails.
       this.worked = true;
-      this.criteria.invalidate();
-      this.pendingChecks.clear();
       this.status = "none";
     }
   }
@@ -88,9 +75,7 @@ export const adaptiveReminder = [
   "Repair only demonstrated defects, repeat relevant checks and summarize briefly.",
 ].join(" ");
 
-function reviewPrompt(variant: Profile, evidence: Evidence) {
-  if (variant === "checked") return adaptiveReminder + evidence.criteria.reminder(true);
-  if (variant === "tracked") return adaptiveReminder + evidence.criteria.reminder();
+function reviewPrompt(variant: Profile) {
   if (variant === "adaptive") {
     return adaptiveReminder + " Use at most eight steps. Group quick checks and leave time to recheck any repair.";
   }
@@ -111,9 +96,8 @@ function continuation(
   // An audit is terminal. Repeated cutoffs retain the smaller-write cap.
   if (evidence.auditing) return;
   if (auditsChanges(variant) && evidence.worked && result === "complete" && evidence.continuations < 2) {
-    if (variant === "checked" && evidence.criteria.complete) return;
     evidence.auditing = true;
-    const reminder = reviewPrompt(variant, evidence);
+    const reminder = reviewPrompt(variant);
     return { maxSteps: Math.min(remaining, 8), reminder };
   }
   const first = !evidence.reminded;
