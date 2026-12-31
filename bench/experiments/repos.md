@@ -2,7 +2,7 @@
 
 **The earlier 50-point improvement did not repeat.** Across eight repositories `thorough` solved 19/32 attempts and `split` solved 17/32. On the four reserved repositories `thorough` led 11/16 to 8/16. All three additional passes came from dateutil. The result is sensitive to which project we include.
 
-**After tuning on these results**, `downstream` solved 27/32 at roughly the same total cost as `thorough`. It is available for library work. This suite can no longer serve as a blind test of the new profile.
+**After tuning on these results**, `downstream` solved 27/32 at roughly the same total cost as `thorough`. It is available for library work. This suite can no longer serve as a blind test of the new profile. On the [earlier hard projects](#regression-check-on-the-earlier-hard-suite), it trailed `thorough` by eight passes.
 
 ## Original comparison and development winner
 
@@ -78,6 +78,24 @@ Compared with `thorough`, `downstream` gained three passes on Boltons, two each 
 - In `more-itertools__vhSWsR4`, the model announced an inspection and stopped without calling a tool. The review requires prior work, so the unchanged tree went to grading. We retained the failure. A narrow retry for a tool-free promise of action is worth testing separately on implementation requests.
 
 The review ran on 31/32 attempts. Nine hit its eight-step limit, including eight successful submissions. Grading judges the saved files, so a passing patch can still leave the user without a final summary. None of the 184 repository attempts hit the per-response token cap. Increasing that cap would not address these observed failures.
+
+## Regression check on the earlier hard suite
+
+We collected [24 completed downstream attempts](downstream-hard.csv), six on each of the four specification-driven Node projects. We compared them with the [previous split and thorough runs](hard-trials.csv) using the same pooled comparison checks as `benchmark:report --pool`. For this study we filtered trials with Harbor exceptions before pooling. The normal report rejects interrupted batches. We verified matching task checksums, repetition counts and model settings. These historical controls were run at a different time. The original hard projects informed `thorough`, just as the eight repository tasks informed `downstream`. Neither is a new holdout.
+
+| Profile | Importer | Ledger | Query | Resolver | Total | Output per attempt | Uncached input per attempt | USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `split` | 3/6 | 4/6 | 0/6 | 0/6 | 7/24 | 7,838 | 3,187 | 0.3058 |
+| `thorough` | 4/6 | 6/6 | 5/6 | 4/6 | 19/24 | 10,954 | 6,889 | 0.5279 |
+| `downstream` | 3/6 | 4/6 | 1/6 | 3/6 | 11/24 | ≥10,841 | ≥6,611 | ≥0.5007 |
+
+The compatibility review left important representation errors untested. In `ledger__CT5vMyw` it exercised recovery on a fragment without testing a multibyte prefix. The patch passed a JavaScript string offset to a byte-based truncation API and corrupted a multibyte prefix. In `query__XLTvR7J` the reviewer compared omitted and explicit parameters while the compiler dropped a requested column called `__proto__`. In `resolver__CazLDrF` the solver rejected a valid package called `constructor`. The initial `thorough` instructions explicitly mention byte offsets and inherited property names.
+
+Keep `thorough` for detailed specifications and `downstream` as an option for existing library APIs. There is no automatic routing between the two. To replicate the new arm, run `pnpm benchmark --suite hard --profile downstream --repeat 6 --workers 4`. The original batches ran concurrently with four and two repetitions, trace capture enabled and no automatic Harbor retries.
+
+**Interruptions.** The original two jobs yielded 6 passes, 12 completed failures and six exceptions. Counting all exceptions as failures gives **6/24**. Three attempts hit the agent time limit (`resolver__LCELyh3`, `importer__H2wTkY5`, `ledger__wE3Qf4d`). Three lost the OpenRouter connection (`query__SvytZ9c`, `importer__NNtakqY`, `resolver__zqfSbQm`). There was a long interruption in the host clock. We cannot determine whether the three timeouts would have occurred in normal operation. We manually reran only the interrupted slots. A response-processing failure (`importer__qkAh7nd`) required one further run. No completed failure was replaced. The replacement results come from a later session, so treat this comparison as a regression check.
+
+**Metering.** Five calls out of 393 in the completed trials lacked usage data. The CSV leaves incomplete totals blank and gives the known subtotals in the `metered` columns. The table rounds these lower bounds down. Including the seven interrupted runs brings the known hard-suite charges to $0.5239. Three timed-out trials had no final usage file.
 
 ## What the scores measure
 
