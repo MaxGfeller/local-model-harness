@@ -8,6 +8,7 @@ import {
 import type { SessionEvent, ToolCallInfo } from "@openharness/core";
 import chalk from "chalk";
 import { accent, markdownTheme, muted } from "./theme.js";
+import { webLabel } from "./web.js";
 
 // Keep terminal control codes from model output and file contents out of the UI.
 function plain(text: string) {
@@ -22,6 +23,8 @@ function diffLine(value: unknown, prefix: string) {
 }
 
 function toolLabel({ toolName, input }: ToolCallInfo) {
+  const web = webLabel(toolName, input);
+  if (web) return plain(web);
   if (toolName === "bash" || toolName === "verify")
     return toolName + "  " + plain(String((input as { command?: string })?.command));
   const args = input as { filePath?: string; dirPath?: string };
@@ -31,6 +34,11 @@ function toolLabel({ toolName, input }: ToolCallInfo) {
 
 export function changePreview(call: ToolCallInfo) {
   const args = call.input as Record<string, unknown>;
+  const web = webLabel(call.toolName, call.input);
+  if (web) {
+    const question = "Send to Exa?  y yes  ·  n no  ·  Esc cancel turn";
+    return new Text(plain(web) + "\n" + chalk.yellow(question), 1, 1);
+  }
   if (call.toolName === "bash" || call.toolName === "verify") {
     const warning = "Host Bash · can access files outside this project and the network";
     const question = "Run this command?  y yes  ·  n no  ·  Esc cancel turn";

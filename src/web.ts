@@ -3,6 +3,13 @@ import { tool } from "ai";
 import { z } from "zod";
 import { toolOutput } from "./tool-output.js";
 
+export function webLabel(name: string, input: unknown) {
+  const args = input as { query?: string; url?: string; offset?: number };
+  if (name === "webSearch") return "Search Exa for " + JSON.stringify(args?.query);
+  if (name === "webFetch") return "Read via Exa " + JSON.stringify(args?.url)
+    + (args?.offset ? " at offset " + args.offset : "");
+}
+
 const urlSchema = z.string().max(2048).refine(value => {
   if (!/^https?:\/\//i.test(value) || /[\s\\]/.test(value) || !URL.canParse(value)) return false;
   const url = new URL(value);

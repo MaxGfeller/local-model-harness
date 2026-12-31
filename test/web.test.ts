@@ -1,10 +1,40 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { asSchema } from "ai";
+import { MockLanguageModelV3 } from "ai/test";
+import { createFixtureSession, createSession } from "../src/agent.js";
+import { changePreview } from "../src/transcript.js";
 import { createWebTools } from "../src/web.js";
 
 const options = { toolCallId: "test", messages: [] };
 const url = "https://example.com/guide";
+
+test("web tools are interactive only and terminal approval identifies each request", async t => {
+  const old = process.env.HARNESS_WEB;
+  t.after(() => {
+    if (old === undefined) delete process.env.HARNESS_WEB;
+    else process.env.HARNESS_WEB = old;
+  });
+  delete process.env.HARNESS_WEB;
+  const model = new MockLanguageModelV3();
+  const active = createSession(".", model, () => false).agent;
+  const fixture = createFixtureSession(".", model).agent;
+  process.env.HARNESS_WEB = "off";
+  const disabled = createSession(".", model, () => true).agent;
+  for (const call of [
+    { toolName: "webSearch", toolCallId: "1", input: { query: "public docs" } },
+    { toolName: "webFetch", toolCallId: "2", input: { url } },
+  ]) {
+    assert.ok(active.tools?.[call.toolName]);
+    assert.equal(await active.approve!(call), false);
+    const preview = changePreview(call).render(100).join("\n");
+    assert.match(preview, /Send to Exa/);
+    assert.ok(preview.includes(call.input.query ?? url));
+    assert.equal(fixture.tools?.[call.toolName], undefined);
+    assert.equal(disabled.tools?.[call.toolName], undefined);
+  }
+  assert.doesNotMatch(disabled.systemPrompt!, /webSearch|webFetch/);
+});
 
 // Exercise the real MCP transport, including its initialize and discovery requests.
 function mockExa(t: TestContext, reply: (name: string) => string, isError = false) {

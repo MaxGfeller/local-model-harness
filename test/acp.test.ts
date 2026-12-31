@@ -326,3 +326,31 @@ test("resume skips replay, stale writers fail before inference and delete surviv
   assert.deepEqual((await third.agent.request(session.list, {})).sessions, []);
   await assert.rejects(third.agent.request(session.load, params), RequestError);
 });
+
+test("Supervised web calls show the destination and never contact Exa when denied", async t => {
+  const previous = process.env.HARNESS_WEB;
+  if (previous === "off") {
+    delete process.env.HARNESS_WEB;
+    t.after(() => { process.env.HARNESS_WEB = previous; });
+  }
+  const attempts = t.mock.method(globalThis, "fetch", () => assert.fail("Unexpected network access"));
+  const searches = [
+    { toolName: "webSearch", input: { query: "Agent Client Protocol" } },
+    { toolName: "webFetch", input: { url: "https://example.com/docs", offset: 100 } },
+  ];
+  const requests: RequestPermissionRequest[] = [];
+  const { send, updates } = await connect(t, script(...searches, "Stopped"), request => {
+    requests.push(request);
+    return { outcome: { outcome: "selected", optionId: "reject" } };
+  });
+  await send("Research public docs");
+  assert.deepEqual(requests.map(r => r.toolCall.kind), ["fetch", "fetch"]);
+  assert.deepEqual(updates.filter(u => u.sessionUpdate === "tool_call").map(u => u.kind),
+    ["search", "fetch"]);
+  assert.deepEqual(requests.map(r => r.toolCall.rawInput), searches.map(s => s.input));
+  assert.match(requests[0]!.toolCall.title!, /Exa.*Agent Client Protocol/);
+  assert.match(requests[1]!.toolCall.title!, /Exa.*example.com\/docs.*100/);
+  assert.deepEqual(updates.filter(u => u.sessionUpdate === "tool_call_update").map(u => u.status),
+    ["failed", "failed"]);
+  assert.equal(attempts.mock.callCount(), 0);
+});

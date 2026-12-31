@@ -13,18 +13,20 @@ import { AcpHistory } from "./acp-history.js";
 import { LoopDetector } from "./loop-detector.js";
 import { createModel, defaultModel } from "./model.js";
 import { Evidence, sendTurn } from "./verification.js";
+import { webLabel } from "./web.js";
 
 const kinds: Record<string, ToolKind> = {
   bash: "execute", editFile: "edit", writeFile: "edit",
   deleteFile: "delete", readFile: "read", listFiles: "read",
+  webSearch: "search", webFetch: "fetch",
 };
 
 function describeTool(directory: string, { toolName, input }: ToolCallInfo): ToolCall {
   const args = input as Record<string, unknown> | undefined;
   const path = args?.filePath ?? args?.dirPath;
   const absolute = typeof path === "string" ? resolve(directory, path) : undefined;
-  const title = toolName === "bash" ? "Host Bash: " + args?.command
-    : [toolName, path ?? ".", args?.replaceAll && "(replace all)"].filter(Boolean).join(" ");
+  const title = webLabel(toolName, input) ?? (toolName === "bash" ? "Host Bash: " + args?.command
+    : [toolName, path ?? ".", args?.replaceAll && "(replace all)"].filter(Boolean).join(" "));
   const tool: ToolCall = {
     toolCallId: randomUUID(), name: toolName, title, kind: kinds[toolName] ?? "other",
     locations: absolute ? [{ path: absolute }] : [], rawInput: input, status: "in_progress",
@@ -101,7 +103,7 @@ class Turn {
     readonly sessionId: string,
     readonly client: AgentContext,
     requestSignal: AbortSignal,
-    readonly showProposal: boolean,
+    readonly t3: boolean,
   ) {
     this.signal = AbortSignal.any([this.controller.signal, requestSignal]);
   }
@@ -149,13 +151,15 @@ class Turn {
     const { tool, sent } = this.start(call);
     await sent;
     if (this.signal.aborted) return false;
-    if (this.showProposal && (tool.kind === "edit" || tool.kind === "delete")) {
+    if (this.t3 && (tool.kind === "edit" || tool.kind === "delete")) {
       await this.text(proposal(tool));
       if (this.signal.aborted) return false;
     }
     const { outcome } = await this.client.request(methods.client.session.requestPermission, {
       sessionId: this.sessionId,
-      toolCall: tool,
+      // T3 auto-approves local searches even in Supervised mode. Ask for
+      // the network fetch while keeping the activity itself a search.
+      toolCall: this.t3 && tool.name === "webSearch" ? { ...tool, kind: "fetch" } : tool,
       options: [
         { kind: "allow_once", optionId: "allow", name: "Allow once" },
         { kind: "reject_once", optionId: "reject", name: "Deny" },

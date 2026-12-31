@@ -41,7 +41,7 @@ The [Agent Client Protocol](https://agentclientprotocol.com/) entry point runs o
 3. Optionally add `--model` and a model name as two more rows. Repeat the pair for each model you want in the picker. The first is the default. With no arguments after the script path, the harness uses `OLLAMA_MODEL` or `muse-glimmer-1.5:latest`. You can also pass `--max-steps` and a positive integer.
 4. Start a thread, select **Local Model Harness** and a model, and choose **Supervised**. Try “Read the README and summarize it.” Then ask for a small edit and check the proposal before approving it.
 
-**Check the thread's permission mode.** The agent requests approval for every write, edit, deletion and Bash command. T3 Code can answer automatically, including in Full access. Host Bash can access files outside the workspace and the network. Stop cancels generation and pending approvals. Changes already made stay on disk.
+**Check the thread's permission mode.** The agent requests approval for every write, edit, deletion, Bash command and web request. T3 Code can answer automatically, including in Full access. Host Bash can access files outside the workspace and the network. Stop cancels generation and pending approvals. Changes already made stay on disk.
 
 The ACP process supports text, text resources and model switching. It does not start client-supplied MCP servers or use OpenRouter. T3 Code manages its own thread history and may use a separate provider for features such as titles. Rebuild after source changes and start a fresh thread. For development, `pnpm --silent acp` runs the TypeScript source directly. Only ACP messages belong on stdout.
 
@@ -53,6 +53,17 @@ The harness cannot recover sessions from before this upgrade. Cancelled or faile
 
 **Prompts, model messages and tool output can contain sensitive data.** The harness stores them in plain text in `~/.local-model-harness/acp.sqlite` on the T3 Code server, with owner-only file permissions. Set `HARNESS_ACP_DIR` to an absolute directory in the provider's environment to change the location. Closing a session keeps the saved copy. ACP clients can list sessions with `session/list`, replay them with `session/load`, reconnect without replay with `session/resume` or remove the harness copy with `session/delete`.
 
+## Research the web
+
+In T3 Code or the terminal, try “Use webSearch to find the official ACP documentation. Read the session setup page with webFetch and cite the URL when you explain how to resume a session.”
+
+- `webSearch` sends a query to [Exa](https://exa.ai/mcp) and returns up to four ranked results with links and highlights.
+- `webFetch` sends one public HTTP(S) URL to Exa and returns Markdown. For long pages the model can request another section using the returned offset. Use a domain name and omit credentials and URL fragments.
+
+**Web research sends data outside your machine even with local Ollama.** In Supervised mode, T3 Code may label the prompt **File read approval** and show “Searched” before the request runs. Review the query or URL before approving. Keep secrets, private code and signed URLs out of requests. Page contents and search results enter the conversation, including saved ACP history. The two tools use Exa's hosted MCP service directly and require no T3 Code plugin.
+
+Exa offers rate-limited access without a key. Optionally set `EXA_API_KEY` in the process environment or the T3 provider's environment to use your account. Account charges may apply. Set `HARNESS_WEB=off` to remove both tools from new sessions. This does not restrict network access through Bash.
+
 ## Work with the agent
 
 Try asking “List the files here, read the README and suggest one small improvement.” Follow up with “Apply that change.”
@@ -61,7 +72,7 @@ Try asking “List the files here, read the README and suggest one small improve
 | --- | --- |
 | Enter / Ctrl+J | Send / insert a newline |
 | ↑ / ↓ | Browse prompt history |
-| y / n | Approve or decline the displayed change or command |
+| y / n | Approve or decline the displayed change, command or web request |
 | Esc or Ctrl+C during a turn | Stop generation and dismiss pending changes |
 | `/clear` | Start a fresh conversation in the same workspace |
 | `/exit` or Ctrl+C while idle | Close the terminal UI |
