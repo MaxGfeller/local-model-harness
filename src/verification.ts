@@ -67,6 +67,20 @@ const downstreamReminder = [
   "Use executable assertions and short timeouts for probes. Repair only demonstrated defects. Recheck and summarize.",
 ].join(" ");
 
+// Ask for a new prediction before running probes. A reviewer repeating the
+// original checks can reproduce the same mistaken assumption as the author.
+const adaptiveReminder = [
+  "Compare the saved work with the original request. Identify an important requirement or assumption your checks did not establish.",
+  "Predict a counterexample from a caller's perspective. Exercise the actual interface with a discriminating check.",
+  "Repair only demonstrated defects, repeat relevant checks and summarize briefly.",
+].join(" ");
+
+function reviewPrompt(variant: Profile) {
+  if (variant === "adaptive") return adaptiveReminder;
+  if (variant === "downstream") return downstreamReminder;
+  return auditReminder;
+}
+
 export const splitReminder =
   "Two replies were cut off. Use the next tool call to save ONE small self-contained part now. " +
   "Keep every command under 500 tokens. Build up the solution across commands, then test and finish briefly.";
@@ -81,7 +95,7 @@ function continuation(
   if (evidence.auditing) return;
   if (auditsChanges(variant) && evidence.worked && result === "complete" && evidence.continuations < 2) {
     evidence.auditing = true;
-    const reminder = variant === "downstream" ? downstreamReminder : auditReminder;
+    const reminder = reviewPrompt(variant);
     return { maxSteps: Math.min(remaining, 8), reminder };
   }
   const first = !evidence.reminded;

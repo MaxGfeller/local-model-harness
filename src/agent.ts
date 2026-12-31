@@ -103,6 +103,10 @@ const matrixInstructions =
 
 const prompts = {
   standard: "",
+  adaptive:
+    "For implementation tasks, inspect the relevant code and its callers. Before editing, predict concrete " +
+    "outcomes for normal use, boundaries and interacting requirements. Make small complete changes, " +
+    "preserve unrelated behavior and check the saved result against those predictions.",
   matrix: matrixInstructions,
   precision:
     "Read referenced specifications. Save large changes in small, complete parts. " +

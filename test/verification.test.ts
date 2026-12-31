@@ -415,3 +415,20 @@ test("downstream adds one caller-focused review to the matrix prompt", async () 
   assert.equal(model.doStreamCalls.length, 4);
   assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /Update the API.*patched.*downstream user/);
 });
+
+test("adaptive reviews work once with the same tools and history, and skips chat", async () => {
+  const run = async () => ({ exitCode: 0, stdout: "saved", stderr: "" });
+  for (const worked of [false, true]) {
+    const model = scripted(worked ? ["bash", "", "bash", ""] : [""]);
+    const session = createTerminalSession(model, run, 10, "adaptive");
+    assert.match(session.agent.systemPrompt!, /predict concrete outcomes/);
+    assert.deepEqual(Object.keys(session.agent.tools!), ["bash"]);
+    const evidence = new Evidence();
+    for await (const event of sendTurn(session, "Task", evidence, undefined, "adaptive")) {
+      if (event.type === "error") throw event.error;
+    }
+    assert.equal(evidence.continuations, worked ? 1 : 0);
+    assert.equal(model.doStreamCalls.length, worked ? 4 : 1);
+    if (worked) assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /Task.*saved.*counterexample/);
+  }
+});
