@@ -1,5 +1,7 @@
 # Small-model experiment log
 
+**Current workflow.** Use `pnpm benchmark --suite coding` to evaluate the single agent. Compare [Git revisions](../README.md#compare-multiple-revisions) with the same task list. Historical profile names, commands and recommendations below describe the revisions under study. The last revision accepting profile selection is `b7578d8`.
+
 The [adaptive profile study](adaptive.md) combines all 20 local coding tasks, compares caller and specification reviews, and tests planning and verification. Its [companion study](adaptive-replays.md) covers file-only tasks, paired reviews, Strands and context compaction.
 
 The [repository study](repos.md) tests how well the hard-project results transfer to eight upstream changes. It compares the two original profiles, tests predicted outputs and measures the cost of an extra compatibility review.

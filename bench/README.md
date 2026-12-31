@@ -18,12 +18,12 @@ pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 
 ## All local coding tasks
 
-`--suite coding` runs six projects, two terminal repairs, four hard projects and eight pinned repository changes. Each task carries one binary grade per repetition. File-only scenarios have their own protocol below. For the profile comparison, see the [adaptive study](experiments/adaptive.md).
+`--suite coding` runs six projects, two terminal repairs, four hard projects and eight pinned repository changes. Each task carries one binary grade per repetition. File-only scenarios have their own protocol below. For the earlier comparison, see the [adaptive study](experiments/adaptive.md).
 
 ```sh
 pnpm benchmark --suite coding --list
 pnpm benchmark --suite coding --oracle --workers 2
-pnpm benchmark --suite coding --profile adaptive --repeat 2 --workers 5
+pnpm benchmark --suite coding --repeat 2 --workers 5
 ```
 
 ## Repository changes
@@ -46,14 +46,13 @@ The [repository study](experiments/repos.md) compares `split` and `thorough` and
 ```sh
 pnpm benchmark --suite repos --list
 pnpm benchmark --suite repos --oracle --workers 4
-pnpm benchmark --suite repos --cohort development --profile split --repeat 2 --workers 4
-pnpm benchmark --suite repos --cohort development --profile thorough --repeat 2 --workers 4
-pnpm benchmark --suite repos --cohort holdout --profile split --repeat 2 --workers 4
-pnpm benchmark --suite repos --task commander --profile thorough
-pnpm benchmark --suite repos --profile downstream --repeat 4 --workers 4
+pnpm benchmark --suite repos --cohort development --repeat 2 --workers 4
+pnpm benchmark --suite repos --cohort holdout --repeat 2 --workers 4
+pnpm benchmark --suite repos --task commander
+pnpm benchmark --suite repos --repeat 4 --workers 4
 ```
 
-Without a cohort or task filter the runner selects all eight repositories. To compare profiles, use the same filters and repetition count and run `pnpm benchmark:report` on the job directories. Model calls are paid by default. Listing and oracle runs do not use a model. Use development results to choose any new policy before viewing the holdout. After using a holdout to make decisions, reserve new projects for subsequent confirmation.
+Without a cohort or task filter the runner selects all eight repositories. To compare revisions, use the same filters and repetition count and run `pnpm benchmark:report` on the job directories. Model calls are paid by default. Listing and oracle runs do not use a model. Use development results to choose any new policy before viewing the holdout. After using a holdout to make decisions, reserve new projects for subsequent confirmation.
 
 ### What runs inside a trial
 
@@ -76,17 +75,16 @@ Each project starts in a fresh, offline Node 22 container. The agent sees one re
 ```sh
 pnpm benchmark --suite hard --list
 pnpm benchmark --suite hard --oracle
-pnpm benchmark --suite hard --profile split --repeat 4
-pnpm benchmark --suite hard --profile thorough --repeat 4
+pnpm benchmark --suite hard --repeat 4
 ```
 
-The oracle runs the checked-in solutions. The last two commands each run 16 paid attempts. The [experiment log](experiments/hard.md) separates fresh runs from reviews on identical saved code.
+The oracle runs the checked-in solutions. The last command runs 16 paid attempts. The [experiment log](experiments/hard.md) separates fresh runs from reviews on identical saved code.
 
 ## Pair Glimmer reviews on identical solutions
 
-Use `--shadow` on an existing round to record Strands decisions without changing the solution. The replay policy `adaptive` always probes a caller's counterexample. The live profile can also select the `audit` checklist. Use `paired` to probe both risks together or `compact` to shorten earlier successful command output before the caller review. See [matched results and commands](experiments/adaptive-replays.md).
+Use `--shadow` on an existing round to record Strands decisions without changing the solution. The replay policy `adaptive` always probes a caller's counterexample. Use `paired` to probe both risks together or `compact` to shorten earlier successful command output before the caller review. See [matched results and commands](experiments/adaptive-replays.md).
 
-`pnpm benchmark:review` runs the six local projects and two local terminal tasks by default. Specify `--suite hard` for the four larger projects. Both use the `recover` profile, OpenRouter Glimmer via Inworld and four concurrent Harbor workers. It uses paid inference for the original attempts and any follow-up calls. Run Ollama with `strands-decider` installed and its local `/v1/systemone` endpoint available for the judged policies.
+`pnpm benchmark:review` runs the six local projects and two local terminal tasks by default. Specify `--suite hard` for the four larger projects. Use `--suite coding` for all 20 tasks. The runner uses OpenRouter Glimmer via Inworld and four concurrent Harbor workers. It uses paid inference for the original attempts and any follow-up calls. Run Ollama with `strands-decider` installed and its local `/v1/systemone` endpoint available for the judged policies.
 
 ```sh
 # Choose unused round numbers. Each round runs every task once per policy.
@@ -97,7 +95,15 @@ pnpm benchmark:review --summary --round 101 --round 102
 pnpm -s benchmark:review --report --round 101 --round 102 > bench-results/pairs.csv
 ```
 
-The worker saves the final `/app` tree and conversation without reasoning before Harbor installs the verifier. Each policy restores that solution in a fresh container. All except `independent` retain the original conversation. The worker can spend up to eight remaining steps on one extra pass. It skips incomplete attempts and attempts with fewer than two steps left. No verifier output goes to Glimmer or Strands. Temporary files outside `/app`, processes and the original clock are not restored.
+The normal capture stops before the caller review. Use `--after-review` consistently across capture, replay and reporting to evaluate an additional review on the live result. The two sets of workspaces are separate.
+
+```sh
+pnpm benchmark:review --suite coding --after-review --round 101 --capture-only
+pnpm benchmark:review --suite coding --after-review --round 101 --policy audit
+pnpm benchmark:review --suite coding --after-review --round 101 --policy audit --summary
+```
+
+The worker saves the final `/app` tree and conversation without reasoning before Harbor installs the verifier. Each policy restores that solution in a fresh container. All except `independent` retain the original conversation. The worker can spend up to eight remaining steps on one extra pass. A local review step limit can leave a completed implementation eligible for a further check. Unfinished implementations and turns with fewer than two remaining steps are skipped. No verifier output goes to Glimmer or Strands. Temporary files outside `/app`, processes and the original clock are not restored.
 
 | Policy | Action |
 | --- | --- |
@@ -124,7 +130,7 @@ pnpm benchmark:review --round 103 --policy split --policy salvage
 pnpm benchmark:review --summary --round 103 --policy split --policy salvage
 ```
 
-**Keep the raw artifacts private.** The ignored `bench-results/local-study` and `bench-results/hard-study` folders include source archives, tool inputs and outputs, user requests and model answers. Only restore trusted local study checkpoints. This runner requires the local Node task layout and does not run public benchmarks.
+**Keep the raw artifacts private.** The ignored `bench-results/*-study` folders include source archives, tool inputs and outputs, user requests and model answers. Only restore trusted local study checkpoints. This runner requires the local /app task layout and does not run public benchmarks.
 
 ## Evaluate local decision models
 
@@ -178,7 +184,7 @@ The default is one round, three concurrent jobs and 24 trials. Use a new run nam
 
 The optional `--audit-controls` flag runs the same local Strands model on completed baseline traces. It uses historical replay windows with tool results and reports the first crossing at each threshold. Unlike the live middleware, replay has explicit cutoff markers and requires a later completed step. This audit measures opportunities to warn on unassisted runs. It cannot estimate what a reminder would have changed.
 
-- **Control** runs the standard `recover` harness without any decision calls. **Strict** and **sensitive** add one [fixed reminder](../src/strands.ts) at a Strands score of at least 0.8 or 0.65 respectively. At each five-step boundary before another generation, the judge sees the task slug and bounded action and outcome excerpts. It cannot run tools, change the budget or end the task. Judge errors and five-second timeouts leave the agent running.
+- **Control** runs the standard harness without any decision calls. **Strict** and **sensitive** add one [fixed reminder](../src/strands.ts) at a Strands score of at least 0.8 or 0.65 respectively. At each five-step boundary before another generation, the judge sees the task slug and bounded action and outcome excerpts. It cannot run tools, change the budget or end the task. Judge errors and five-second timeouts leave the agent running.
 - **Delivery** is checked twice. The worker records the triggering step and the gateway records the first successful model request containing the advisory. The same note remains at its original location in subsequent requests. Independent trials can diverge before any reminder. A difference in those trials cannot be attributed to a reminder alone.
 - **Scoring** uses binary Terminal-Bench 2.0 rewards in fresh Harbor environments. Each arm gets 240 agent seconds, 500 calls, a 4,096-token response limit and the same Inworld route. Only complete task-round triples with matching task checksums and test evidence count toward the primary comparison. Agent timeouts with test evidence count. Efficiency totals require complete usage in all three trials. An incomplete report exits nonzero and preserves the available rows.
 - **Storage** under `bench-results/strands/<run>/` includes a plan, per-call counters, private event logs, numeric decision logs, Harbor results and reports. Keep command traces local. CSV exports omit prompts, tool contents and credentials.
@@ -212,7 +218,7 @@ Each selected task gets all four policies on every repeat. The order rotates acr
 | high | 16,384 tokens per call |
 | provider | Omit `max_tokens` and let the endpoint decide |
 
-The gateway pins Inworld, low reasoning effort and 500 requests. All four use the same careful prompt, Bash tool, timeout handling and cutoff reminders. Up to three continuations share the original step budget. After the first continuation a tool must return before another recovery. Every attempt has 450 agent seconds, including Bash and model calls. Verifiers keep their original timeouts. This shorter schedule differs from the standard suite. Concurrent jobs can compete for CPU and network bandwidth.
+The gateway pins Inworld, low reasoning effort and 500 requests. All four use the same implementation prompt, Bash tool, timeout handling and cutoff reminders. Recovery and review share the original step budget. Every attempt has 450 agent seconds, including Bash and model calls. Verifiers keep their original timeouts. This shorter schedule differs from the standard suite. Concurrent jobs can compete for CPU and network bandwidth.
 
 Read `bench-results/budgets/<run>/report.json` for individual outcomes, test counts, usage and loop alerts. Check the `.jsonl` records for actual limits. A null limit means omission. The provider can still apply its own ceiling. The output count includes reasoning tokens. Keep raw logs private.
 
@@ -258,41 +264,19 @@ Terminal-Bench 2.0 uses its own Harbor tasks and verifiers. The other suites use
 
 ## Execution and grading
 
-[Harbor](https://docs.harborframework.com/agents/custom-agents) creates a fresh Docker environment for each attempt. The [Python adapter](harbor_agent.py) connects the [TypeScript OpenHarness worker](worker.ts) to Harbor. The default worker uses Bash for inspection, edits and checks. Every profile executes all commands and file operations via Harbor inside the task environment. The host CLI's file tools and host shell are unavailable. Inference runs outside the task container.
+[Harbor](https://docs.harborframework.com/agents/custom-agents) creates a fresh Docker environment for each attempt. The [Python adapter](harbor_agent.py) connects the [TypeScript OpenHarness worker](worker.ts) to Harbor. The worker uses Bash for inspection, edits and checks inside the task environment. The host CLI's file tools and host shell are unavailable. Inference runs outside the task container.
 
 Each Bash call starts in the task's initial directory. The tool keeps the start and end of long outputs and reports the exit code. Calls default to 60 seconds and can request up to 300 seconds. The model gets 500 steps by default, configurable via `--max-steps` or `HARNESS_MAX_STEPS`. The task's wall-clock limit still applies.
 
-Our eight tasks disable container networking at runtime, allow 900 seconds for the agent and 90 for verification. Harbor supplies the hidden tests after the attempt. A task earns 1 only when all final checks pass, otherwise 0. Public tasks define their own resource limits, networking and verifiers. Review third-party task images and configuration before running them on a sensitive machine.
+The eight original tasks disable container networking at runtime, allow 900 seconds for the agent and 90 for verification. Harbor supplies the hidden tests after the attempt. A task earns 1 only when all final checks pass, otherwise 0. Public tasks define their own resource limits, networking and verifiers. Review third-party task images and configuration before running them on a sensitive machine.
 
-## Agent profiles
+## Agent behavior
 
-Use `--profile NAME` or `HARNESS_PROFILE` for Harbor and `pnpm start`. Each profile is one complete configuration. See the [experiment log](experiments/README.md) for the hypotheses, outcomes and reproduction commands. No profile reads the verifier during an attempt.
+All live tasks use the same implementation guidance, cutoff recovery and caller review. The CLI uses workspace file tools and approved Bash. Harbor runs commands only in the trial container. The file-only fixtures cannot execute checks. No agent receives hidden grades during implementation or review.
 
-| Profile | Tools | Behavior |
-| --- | --- | --- |
-| `caller` | Standard | Use the same opening and review limits as `adaptive`. Always probe a caller’s counterexample when reviewing. |
-| `adaptive` | Standard | Predict outcomes before editing and use the same limits as `audit`. A reference to a contract or specification selects the checklist. Otherwise probe a caller's counterexample. |
-| `matrix` | Standard | Ask for predicted outputs across input combinations and state transitions before implementation. Keep the cutoff recovery from `split`. |
-| `downstream` | Standard | Start like `matrix`. Use the same limits as `audit` to probe untested combinations, explicit defaults and inherited state through public APIs. |
-| `thorough` | Standard | Combine the initial guidance in `precision` with the one-time review in `audit`. Recommended for longer coding tasks with detailed requirements. |
-| `audit` | Standard | Start like `split`. After completion with Bash or file changes, ask for assertions against two risks in the saved code. Retain the conversation. Allow at most eight remaining steps. Skip after the second cutoff recovery, a denial, cancellation or fewer than two steps left. |
-| `precision` | Standard | Start like `split` with guidance to check representation boundaries, ordering and indirect effects. No final review. |
-| `split` (default) | Standard | As in `recover`, with a final small-write attempt capped at eight remaining steps after a second explicit length stop in a turn with Bash or file changes. |
-| `recover` | Standard | After an explicit length stop, use the remaining steps for one continuation with shorter calls. |
-| `baseline` | Standard | Original control with no follow-up. |
-| `tools` | Project | Add typed file operations and literal search to Bash. |
-| `context` | Project | Include ranked project excerpts in the user message. |
-| `verify` | Project and verify | Ask for a passing test after changes. Remind once if missing or failed. |
-| `focused` / `direct` | Project / Bash only | Preload project excerpts and request less exploration and narration. |
-| `contract-tools` / `contract` | Project / Bash only | Ask for assertions derived from the requirements and boundary cases. |
-| `review` | Bash only | After a completed attempt with commands, look for a counterexample in up to six unused steps. |
-| `incremental` | Standard | Ask for small independent writes to prevent large responses. |
+Compare changes by running the same command at each Git revision. The [experiment log](experiments/README.md) retains results for historical configurations. Use their recorded revisions when reproducing them.
 
-**Standard tools** mean Bash in Harbor and the original five workspace operations plus approved Bash in the interactive CLI. **Project tools** include `listFiles`, `readFile`, `search`, `writeFile`, `editFile`, `deleteFile` and `bash`. The CLI automatically approves reads, listing and search. It requires confirmation for file changes, Bash and `verify`. Host search considers up to 2,000 files, skips files above 512 KiB and returns 40 matching lines per page. Container edits require a unique literal match in a text file up to 1 MiB. Container commands assume Bash and common Unix utilities. Every Harbor tool operates inside the trial, including when a path is absolute.
-
-**Retrieval** in `context`, `focused` and `direct` automatically sends up to 5,200 characters of paths and source excerpts to the chosen provider on each request. This can include sensitive project contents. The ranking uses filenames, prompt terms, entry points and common guides. It excludes hidden paths and common build trees. Its reads count toward the trial's command total and its excerpts toward input usage.
-
-**Limits** apply independently. `--max-output-tokens N` or `HARNESS_MAX_OUTPUT_TOKENS` sets the OpenRouter per-call cap, including reasoning and tool arguments. Default 4,096. Ollama controls its own output limit. A follow-up uses the same cap, history, approval policy and remaining step budget, and requires at least two unused steps. File-only runs accept the generation cap and a limited set of profiles.
+**Limits** apply independently. `--max-output-tokens N` or `HARNESS_MAX_OUTPUT_TOKENS` sets the OpenRouter per-call cap, including reasoning and tool arguments. Default 4,096. Ollama controls its own output limit. A follow-up uses the same cap, history, approval policy and remaining step budget, and requires at least two unused steps. File-only runs accept the generation cap.
 
 ## Measuring tool output
 
@@ -306,7 +290,7 @@ Use `--tool-output standard` or `--tool-output compact` with any suite. The CLI 
 | Read | 32 KiB of content, default 2,000 lines | 6 KiB of content, at most 120 lines plus line numbers and metadata |
 | List | 32 KiB of entries, default 2,000 entries | 6 KiB of entries, at most 48 entries plus metadata |
 
-Use the returned offset to request the next file page. For truncated Bash output, narrow the command or save the output to a file in the task. The read and list rows refer to the host and file-only tools. The optional Harbor file tools page reads at 200 lines by default (400 maximum, 120 in compact mode), listings at 80 paths and search at 40 hits. The two policies share a prompt, tool schemas, command timeouts and step budget.
+Use the returned offset to request the next file page. For truncated Bash output, narrow the command or save the output to a file in the task. The read and list rows refer to the host and file-only tools. The two policies share a prompt, tool schemas, command timeouts and step budget.
 
 ## Compare two Harbor runs
 
@@ -322,26 +306,21 @@ The comparison requires completed harness jobs with matching task names, checksu
 
 Harbor saves each job in `bench-results/harbor/<revision>-<timestamp>/`. Inspect the job's `result.json` for rewards and exceptions, each trial's `verifier/` for test output, and `agent/metrics.json` for model calls, command timings, exit codes and provider usage. Check the rewards even when the runner exits successfully. Keep logs local since third-party tests can print task data.
 
-### Compare multiple profiles
+### Compare multiple revisions
 
 ```sh
 pnpm benchmark:report CONTROL_DIR CANDIDATE_DIR OTHER_DIR
-pnpm benchmark:report --pool SPLIT_DEV SPLIT_HOLDOUT THOROUGH_DEV THOROUGH_HOLDOUT
+pnpm benchmark:report --pool BEFORE_DEV BEFORE_HOLDOUT AFTER_DEV AFTER_HOLDOUT
 pnpm -s benchmark:report --csv CONTROL_DIR CANDIDATE_DIR OTHER_DIR > trials.csv
 ```
 
-With `--pool`, the report combines batches of fresh trials by profile before checking that task checksums, repetition counts and model settings match. It rejects duplicate trial IDs and review replays. CSV rows retain their original job names. Use separate reports for development and holdout when selecting a profile.
+With `--pool`, the report combines batches of fresh trials by revision (or historical profile label) before checking that task checksums, repetition counts and model settings match. It rejects duplicate trial IDs and review replays. CSV rows retain their original job names. Use separate reports for development and holdout when evaluating changes.
 
-Use the printed job directories, omitting the final `result.json`. The report checks each candidate against the first job. It shows mean reward, calls, commands, length stops, fraction of attempts with a follow-up, usage and cost. Profiles, output sizes and response caps may differ **between** jobs but must be uniform **within** each job. Vary one setting at a time. Missing counters stay blank in CSV. The export includes job IDs, trial IDs, settings and measurements, without prompts, command text or generated code.
+Use the printed job directories, omitting the final `result.json`. The report checks each candidate against the first job. It shows mean reward, calls, commands, length stops, fraction of attempts with a follow-up, usage and cost. Revisions, output sizes and response caps may differ **between** jobs but must be uniform **within** each job. Vary one setting at a time. Missing counters stay blank in CSV. The export includes job IDs, trial IDs, settings and measurements, without prompts, command text or generated code.
 
 ## Original file-only benchmark
 
-Use `--profile baseline` (default), `--profile split` or `--profile adaptive`. Without shell access, adaptive uses split recovery and omits the extra review. Supply the same profile when resuming a run.
-
-```sh
-pnpm benchmark --suite full --profile adaptive --timeout 1800
-pnpm benchmark --suite marathon --profile adaptive --timeout 1800
-```
+The file-only runner keeps cutoff recovery and skips the executable review.
 
 Use this separate benchmark to measure multi-turn retention or run without Docker or uv. Scores from this protocol and the terminal protocol are separate baselines. Older reports from before the configurable step limit have a different fingerprint.
 
