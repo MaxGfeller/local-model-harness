@@ -49,6 +49,8 @@ Conversations live in memory. Each turn allows 500 model steps by default. One s
 
 ### Agent profiles
 
+For a mix of tasks, try **`--profile caller`**. Glimmer predicts outcomes before editing and probes a counterexample after implementation. **`--profile adaptive`** uses the same approach but switches to a two-risk checklist for requests that appear to cite a specification. Both keep the same approvals and cutoff recovery as `split`. See the [measurements and limitations](bench/experiments/adaptive.md).
+
 For changes to existing libraries, try **`--profile downstream`**. Glimmer predicts examples before editing, then checks the saved patch from a caller's perspective. The review uses up to eight remaining steps. Use `--profile matrix` for the same initial guidance without the extra review. We developed these profiles on the [repository benchmark](bench/experiments/repos.md). The default remains `split`.
 
 For larger implementation requests, try **`--profile thorough`**. It asks Glimmer to check representation and ordering assumptions up front. After the model finishes work, it gives the model up to eight remaining steps to test two risks against the saved code and repair demonstrated defects. The review uses the same approvals. It adds latency and tokens. See the [fresh runs and paired reviews](bench/experiments/hard.md).
@@ -56,6 +58,7 @@ For larger implementation requests, try **`--profile thorough`**. It asks Glimme
 The default `split` profile resumes when the provider reports an output cutoff. The first retry checks what was saved. If that retry also hits the output limit and the turn has used Bash or a file-changing tool, the harness asks for one small write at a time and allows up to eight remaining steps. The prompt suggests a 500-token command target. The harness never replays partial commands. A cancellation, denial or model error suppresses recovery. Use `--profile recover` for a single retry or `--profile baseline` to turn recovery off.
 
 ```sh
+pnpm start ~/projects/my-app --profile adaptive
 pnpm start ~/projects/my-app --profile thorough
 pnpm start ~/projects/my-app --profile tools
 pnpm start ~/projects/my-app --profile verify
@@ -71,6 +74,7 @@ Start Docker with Compose v2 and install [uv](https://docs.astral.sh/uv/). The d
 ```sh
 pnpm benchmark --list
 pnpm benchmark
+pnpm benchmark --suite coding --profile adaptive --repeat 2 --workers 5
 pnpm benchmark --suite hard --profile thorough
 pnpm benchmark --suite repos --list
 pnpm benchmark --suite repos --profile downstream --repeat 4 --workers 4

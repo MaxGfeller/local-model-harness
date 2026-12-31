@@ -1,5 +1,7 @@
 # Small-model experiment log
 
+The [adaptive profile study](adaptive.md) combines all 20 local coding tasks, compares caller and specification reviews, and tests planning and verification. Its [companion study](adaptive-replays.md) covers file-only tasks, paired reviews, Strands and context compaction.
+
 The [repository study](repos.md) tests how well the hard-project results transfer to eight upstream changes. It compares the two original profiles, tests predicted outputs and measures the cost of an extra compatibility review.
 
 The [hard project study](hard.md) compares initial guidance, bounded audits and Strands on longer tasks. Use `--profile thorough` for the combined approach.

@@ -16,6 +16,16 @@ pnpm benchmark --suite terminal-bench --task fix-git --task build-cython-ext
 
 `--list` and `--help` work offline. For public suites, `--list` prints the versioned registry ID. **Omitting `--task` runs the entire selected suite**. Add repeated `--task` flags to select a subset and `--repeat 3` for three fresh attempts per task. Harbor runs one trial at a time by default. Use `--workers 4` for four concurrent trials. `--oracle` runs task authors' reference solutions without model calls where provided.
 
+## All local coding tasks
+
+`--suite coding` runs six projects, two terminal repairs, four hard projects and eight pinned repository changes. Each task carries one binary grade per repetition. File-only scenarios have their own protocol below. For the profile comparison, see the [adaptive study](experiments/adaptive.md).
+
+```sh
+pnpm benchmark --suite coding --list
+pnpm benchmark --suite coding --oracle --workers 2
+pnpm benchmark --suite coding --profile adaptive --repeat 2 --workers 5
+```
+
 ## Repository changes
 
 The [repository study](experiments/repos.md) compares `split` and `thorough` and tracks the follow-up experiments. The original holdout has now informed `downstream`. Reserve different projects for a new blind evaluation.
@@ -73,6 +83,8 @@ pnpm benchmark --suite hard --profile thorough --repeat 4
 The oracle runs the checked-in solutions. The last two commands each run 16 paid attempts. The [experiment log](experiments/hard.md) separates fresh runs from reviews on identical saved code.
 
 ## Pair Glimmer reviews on identical solutions
+
+Use `--shadow` on an existing round to record Strands decisions without changing the solution. The replay policy `adaptive` always probes a caller's counterexample. The live profile can also select the `audit` checklist. Use `paired` to probe both risks together or `compact` to shorten earlier successful command output before the caller review. See [matched results and commands](experiments/adaptive-replays.md).
 
 `pnpm benchmark:review` runs the six local projects and two local terminal tasks by default. Specify `--suite hard` for the four larger projects. Both use the `recover` profile, OpenRouter Glimmer via Inworld and four concurrent Harbor workers. It uses paid inference for the original attempts and any follow-up calls. Run Ollama with `strands-decider` installed and its local `/v1/systemone` endpoint available for the judged policies.
 
@@ -258,6 +270,8 @@ Use `--profile NAME` or `HARNESS_PROFILE` for Harbor and `pnpm start`. Each prof
 
 | Profile | Tools | Behavior |
 | --- | --- | --- |
+| `caller` | Standard | Use the same opening and review limits as `adaptive`. Always probe a caller’s counterexample when reviewing. |
+| `adaptive` | Standard | Predict outcomes before editing and use the same limits as `audit`. A reference to a contract or specification selects the checklist. Otherwise probe a caller's counterexample. |
 | `matrix` | Standard | Ask for predicted outputs across input combinations and state transitions before implementation. Keep the cutoff recovery from `split`. |
 | `downstream` | Standard | Start like `matrix`. Use the same limits as `audit` to probe untested combinations, explicit defaults and inherited state through public APIs. |
 | `thorough` | Standard | Combine the initial guidance in `precision` with the one-time review in `audit`. Recommended for longer coding tasks with detailed requirements. |
@@ -278,7 +292,7 @@ Use `--profile NAME` or `HARNESS_PROFILE` for Harbor and `pnpm start`. Each prof
 
 **Retrieval** in `context`, `focused` and `direct` automatically sends up to 5,200 characters of paths and source excerpts to the chosen provider on each request. This can include sensitive project contents. The ranking uses filenames, prompt terms, entry points and common guides. It excludes hidden paths and common build trees. Its reads count toward the trial's command total and its excerpts toward input usage.
 
-**Limits** apply independently. `--max-output-tokens N` or `HARNESS_MAX_OUTPUT_TOKENS` sets the OpenRouter per-call cap, including reasoning and tool arguments. Default 4,096. Ollama controls its own output limit. A follow-up uses the same cap, history, approval policy and remaining step budget, and requires at least two unused steps. The file-only benchmark accepts the generation cap but has a fixed agent and no profiles.
+**Limits** apply independently. `--max-output-tokens N` or `HARNESS_MAX_OUTPUT_TOKENS` sets the OpenRouter per-call cap, including reasoning and tool arguments. Default 4,096. Ollama controls its own output limit. A follow-up uses the same cap, history, approval policy and remaining step budget, and requires at least two unused steps. File-only runs accept the generation cap and a limited set of profiles.
 
 ## Measuring tool output
 
@@ -321,6 +335,13 @@ With `--pool`, the report combines batches of fresh trials by profile before che
 Use the printed job directories, omitting the final `result.json`. The report checks each candidate against the first job. It shows mean reward, calls, commands, length stops, fraction of attempts with a follow-up, usage and cost. Profiles, output sizes and response caps may differ **between** jobs but must be uniform **within** each job. Vary one setting at a time. Missing counters stay blank in CSV. The export includes job IDs, trial IDs, settings and measurements, without prompts, command text or generated code.
 
 ## Original file-only benchmark
+
+Use `--profile baseline` (default), `--profile split` or `--profile adaptive`. Without shell access, adaptive uses split recovery and omits the extra review. Supply the same profile when resuming a run.
+
+```sh
+pnpm benchmark --suite full --profile adaptive --timeout 1800
+pnpm benchmark --suite marathon --profile adaptive --timeout 1800
+```
 
 Use this separate benchmark to measure multi-turn retention or run without Docker or uv. Scores from this protocol and the terminal protocol are separate baselines. Older reports from before the configurable step limit have a different fingerprint.
 
