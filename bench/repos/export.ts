@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -38,7 +39,8 @@ async function exportTask(task: RepositoryTask, target: string) {
   function git(...args: string[]) {
     return execFileSync("git", args, { cwd: cache, encoding: "utf8", stdio: "pipe" }).trim();
   }
-  git("init", "--bare", "--quiet");
+  // Reinitializing a populated cache rewrites config and races with parallel rounds.
+  if (!existsSync(join(cache, "HEAD"))) git("init", "--bare", "--quiet");
   const fix = task.revision;
   const count = task.commits ?? 1;
   const ref = "refs/tasks/" + fix;

@@ -155,3 +155,11 @@ test("adaptive replay compares one or two risks only on completed solutions", as
     assert.equal((await planReview(policy, { ...snapshot, result: "stopped" }, 8)).reminder, undefined);
   }
 });
+
+test("a review cap is distinct from an unfinished implementation or spent turn", async () => {
+  const capped = { ...snapshot, result: "max_steps", reviewed: true };
+  assert.match((await planReview("audit", capped, 8)).reminder!, /Audit the saved/);
+  assert.equal((await planReview("audit", { ...capped, reviewed: false }, 8)).reminder, undefined);
+  assert.equal((await planReview("audit", capped, 1)).reminder, undefined);
+  assert.equal((await planReview("audit", { ...capped, result: "stopped" }, 8)).reminder, undefined);
+});

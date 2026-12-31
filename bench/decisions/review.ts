@@ -9,6 +9,7 @@ export interface Snapshot {
   instruction: string;
   messages: ModelMessage[];
   steps: number;
+  reviewed?: boolean;
   repeatedCutoff?: boolean;
   result: string;
 }
@@ -129,7 +130,12 @@ export async function planReview(policy: string, snapshot: Snapshot, steps: numb
   if (policy === "split" || policy === "salvage") {
     if (snapshot.result !== "stopped" || !snapshot.repeatedCutoff) return { policy };
     if (policy === "split") return { policy, reminder: split };
-  } else if (snapshot.result !== "complete") return { policy };
+  } else {
+    // The initial implementation completed before the caller review began.
+    // Its local eight-step limit can expire with a complete patch on disk.
+    const reviewLimit = snapshot.reviewed && snapshot.result === "max_steps";
+    if (snapshot.result !== "complete" && !reviewLimit) return { policy };
+  }
   if (policy === "compact") return { policy, reminder: reviewReminder, compactHistory: true };
   if (policy === "adaptive") return { policy, reminder: reviewReminder };
   if (policy === "paired") return { policy, reminder: pairedReminder };
