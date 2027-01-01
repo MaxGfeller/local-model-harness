@@ -1,3 +1,5 @@
+import { ReviewTrace } from "./review-classifier.js";
+import { recordShadow } from "./review-shadow.js";
 import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
 
 // Ignore unchanged context included to make a replacement unambiguous.
@@ -148,14 +150,18 @@ export async function* sendTurn(
   evidence: Evidence,
   signal?: AbortSignal,
   // Paired benchmarks save the workspace before review and replay it separately.
-  { captureBeforeReview = false, recoveryModel }: {
+  { captureBeforeReview = false, recoveryModel,
+    shadow = process.env.HARNESS_REVIEW_SHADOW === "1" ? recordShadow : undefined }: {
     captureBeforeReview?: boolean;
     recoveryModel?: Agent["model"];
+    shadow?: (trace: ReviewTrace, prompt: string, substantial: boolean) => Promise<void>;
   } = {},
 ): AsyncGenerator<SessionEvent> {
   const { agent } = session;
   const policy: Policy = captureBeforeReview || !agent.tools?.bash ? "none"
     : agent.tools.readFile ? "interactive" : "benchmark";
+  const originalPrompt = prompt;
+  let trace = shadow && policy === "interactive" ? new ReviewTrace() : undefined;
   const unfinished: string[] = [];
   let baseline: Session["messages"] | undefined;
   let current = session;
@@ -171,6 +177,7 @@ export async function* sendTurn(
     const offset = steps;
     for await (const event of current.send(prompt, { signal })) {
       evidence.observe(event);
+      trace?.observe(event);
       if (event.type === "turn.start" && current !== session) continue;
       if (event.type === "error") failed = true;
       if (event.type === "step.start" || event.type === "step.done") {
@@ -196,8 +203,14 @@ export async function* sendTurn(
       if (evidence.review === "caller" && remaining < 2) unfinished.push("requirements check");
     }
     let next;
-    if (done && turnFinished && remaining >= 1 && !failed && !signal?.aborted && !evidence.declined) {
-      next = continuation(evidence, done.result, finishReason, remaining, policy);
+    if (done && turnFinished && !failed && !signal?.aborted && !evidence.declined) {
+      // Observe the saved solution once before either review. Do not wait for
+      // Ollama, consume an agent step or feed the prediction to the model.
+      if (trace && shadow && done.result === "complete") {
+        void shadow(trace, originalPrompt, evidence.substantial).catch(() => {});
+        trace = undefined;
+      }
+      if (remaining >= 1) next = continuation(evidence, done.result, finishReason, remaining, policy);
     }
     if (!next) {
       if (done) yield done;

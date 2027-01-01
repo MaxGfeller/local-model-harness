@@ -271,3 +271,25 @@ test("approval denial inside a review suppresses the final check", async () => {
   assert.equal(evidence.review, "caller");
   assert.equal(model.doStreamCalls.length, 4);
 });
+
+test("a slow or failed shadow decision never delays or changes a turn", { timeout: 2000 }, async () => {
+  for (const fail of [false, true]) {
+    const model = scripted(["length", ""]);
+    const session = createSession(".", model, () => false);
+    const calls: unknown[] = [];
+    const events = sendTurn(session, "Original request", new Evidence(), undefined, {
+      shadow: async (trace, prompt, substantial) => {
+        calls.push([trace.shortcut(), prompt, substantial]);
+        if (fail) throw new Error("Ollama offline");
+        return new Promise<void>(() => {});
+      },
+    });
+    for await (const event of events) {
+      if (event.type === "error") throw event.error;
+      if (event.type === "done") assert.equal(event.result, "complete");
+    }
+    assert.deepEqual(calls, [["exploration", "Original request", false]]);
+    assert.equal(model.doStreamCalls.length, 2);
+    assert.doesNotMatch(JSON.stringify(session.messages), /strands|shadow/i);
+  }
+});

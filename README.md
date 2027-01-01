@@ -103,6 +103,12 @@ Both checks share the remaining steps, reserving one tool-free reply to summariz
 
 After an output cutoff the agent checks what actually reached disk. A second cutoff after work began prompts smaller writes. It never replays partial commands. Cancellation, a denied approval or a model error suppresses follow-ups.
 
+### Optional Strands shadow mode
+
+Add `--review-shadow` as a T3 Code provider argument or run `HARNESS_REVIEW_SHADOW=1 pnpm start` in the terminal. This requires a locally installed `strands-decider` on Ollama at `127.0.0.1:11434`. Shadow mode is off by default. It compares the review policies in the background after implementation, before automatic reviews. Only the existing heuristic schedules reviews.
+
+The classifier receives short excerpts from the request, completed edits and commands, plus shell exit codes. These may contain sensitive data even after redaction. The classifier always uses local Ollama, including when the coding model runs elsewhere. No tool output or reasoning is included. The harness appends the timestamp, class, score, latency and proposed review counts to `~/.local-model-harness/review-shadow.jsonl`. A failed classification records an unavailable flag. File logging is best effort. Shadow mode consumes local memory and inference time.
+
 ## Benchmarks
 
 Start Docker with Compose v2 and install [uv](https://docs.astral.sh/uv/). The default benchmark uses **paid OpenRouter inference** and six isolated project tasks. Use `--provider ollama` for local inference. Unattended Bash runs inside the task container.

@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { recordShadow } from "../src/review-shadow.js";
 import { test } from "node:test";
 import { classify, comparePolicies, ReviewTrace } from "../src/review-classifier.js";
 import { Evidence } from "../src/verification.js";
@@ -53,4 +57,22 @@ test("shortcuts cannot change the production heuristic and allow for shell write
     if (["transport", "delete-doc"].includes(id)) assert.equal(result.hybrid, 2);
     if (["failing", "examples", "guide-test"].includes(id)) assert.equal(result.hybrid, 1);
   }
+});
+
+test("shadow log contains decisions and sanitized failures only", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "scope-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const trace = new ReviewTrace();
+  await recordShadow(trace, "private request", false, dir, async () => ({
+    kind: "exploration", score: 0.7, ms: 1, heuristic: 0, strands: 0, hybrid: 0, shortcut: "exploration",
+  }));
+  await recordShadow(trace, "private request", true, dir, async () => { throw new Error("private error"); });
+  const file = join(dir, "review-shadow.jsonl");
+  assert.equal((await stat(file)).mode & 0o777, 0o600);
+  const log = await readFile(file, "utf8");
+  assert.doesNotMatch(log, /private/);
+  const rows = log.trim().split("\n").map(row => JSON.parse(row));
+  assert.equal(rows[0].kind, "exploration");
+  assert.equal(rows[1].unavailable, true);
+  assert.equal(rows[1].heuristic, 2);
 });
