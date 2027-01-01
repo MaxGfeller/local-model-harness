@@ -1,6 +1,6 @@
 # Can Strands classify work well enough to schedule reviews?
 
-**Keep Strands in shadow mode.** It detected small but consequential changes that the six-line rule missed. It also recommended skipping four audits that fixed failing implementations. The most promising use is to add scrutiny when a small change looks sensitive. We have yet to test that policy in live grading.
+**Historical experiment.** We tested Strands in shadow mode before adopting it for [interactive review scheduling](../../README.md#how-a-turn-works). It detected small but consequential changes that the six-line rule missed. It also recommended skipping four audits that fixed failing implementations. The most promising use is to add scrutiny when a small change looks sensitive. We have yet to test that policy in live grading.
 
 [Individual decisions and grades](work-classification.csv) · [Classifier](../../src/review-classifier.ts) · [Earlier evidence-sufficiency experiment](adaptive-replays.md)
 
@@ -16,7 +16,7 @@ The target is how many additional model reviews to run. Exploration, documentati
 | Strands | 30 | 17 | 47/60 | 51/60 | 6 | 7 |
 | Hybrid | 31 | 15 | 46/60 | 50/60 | 6 | 8 |
 
-The existing rule can only schedule zero or two, so the binary comparison matters. Strands got the six-way class right on 43/60. It recommended at least one review on all 20 substantial or sensitive changes. The heuristic skipped nine. Strands identified just four of the 12 localized changes as localized. It underestimated a deletion safeguard and treated several behavior changes as routine substitutions.
+The earlier rule could only schedule zero or two, so the binary comparison matters. Strands got the six-way class right on 43/60. It recommended at least one review on all 20 substantial or sensitive changes. The heuristic skipped nine. Strands identified just four of the 12 localized changes as localized. It underestimated a deletion safeguard and treated several behavior changes as routine substitutions.
 
 The hybrid assigns two reviews to deletions. With no shell commands it skips turns without edits and turns confined to text or documentation files. It uses the Strands decision everywhere else. These shortcuts would save 17 of 60 classifications. The study called Strands on all 60 to score both policies against identical predictions. Always reviewing deletions hurt the release examples.
 
@@ -31,7 +31,7 @@ We replayed tool calls and results from saved workspaces, then joined the predic
 
 On the first set we used an audit if at least one review was suggested. Five completed implementations were labeled mechanical, including four failed importer or query solutions the audit fixed. The second set used a different checkpoint after a caller review, so only a recommendation of two kept the audit. This retained all four rescues and one regression. Some tasks overlap across sets. Each includes one ineligible attempt with its original grade. One interrupted job without a snapshot is excluded from the second set.
 
-The historical harness already ran the audit on every eligible attempt in these comparisons. The current interactive heuristic sees no dedicated file mutations in these shell-only traces. Its literal replay yields the before-audit column. The hybrid has no shortcuts for these traces. Reusing each recorded audit once controls for sampling variation while scoring the selection. No grader results went to Strands.
+The historical harness already ran the audit on every eligible attempt in these comparisons. The earlier interactive heuristic saw no dedicated file mutations in these shell-only traces. Its literal replay yields the before-audit column. The hybrid has no shortcuts for these traces. Reusing each recorded audit once controls for sampling variation while scoring the selection. No grader results went to Strands.
 
 ## Reproduction
 
@@ -48,6 +48,6 @@ pnpm --silent benchmark:scope --suite second
 
 ## ACP and cache check
 
-With `--review-shadow`, the compiled ACP CLI returned `end_turn` after 22 ms for a scripted coding response. Real local Strands finished after 2,850 ms. The prediction appeared in the private log and stayed out of the ACP response. This checks asynchronous delivery. It does not measure Glimmer generation speed.
+With the former `--review-shadow` flag, the compiled ACP CLI returned `end_turn` after 22 ms for a scripted coding response. Real local Strands finished after 2,850 ms. The prediction appeared in the private log and stayed out of the ACP response. This checks asynchronous delivery. It does not measure Glimmer generation speed.
 
 On the same Ollama server, Glimmer was already processing a separate request with 47,632 prompt tokens. Both models remained resident after the Strands request. When the Glimmer HTTP request reached its five-minute timeout, a retry reused all 26,624 tokens processed so far, leaving 21,008. The initial cache miss preceded the shadow call. This observation shows that loading Strands preserved Glimmer's partial cache in this instance. It cannot isolate latency impact or guarantee residency under different memory pressure. The [earlier concurrent study](decisions.md#what-happens-to-glimmer) measured throughput during bursts of three decisions.

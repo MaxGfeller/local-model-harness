@@ -2,12 +2,34 @@
 
 A coding agent for local, tool-capable Ollama models. Run it in the terminal or [inside T3 Code](#use-in-t3-code). [OpenHarness](https://github.com/MaxGfeller/open-harness) runs the conversation and tool loop. [Pi TUI](https://github.com/earendil-works/pi/tree/main/packages/tui) provides the terminal interface.
 
+## Set up Ollama and Strands
+
+The terminal and T3 Code use a coding model to perform the work and **Strands Decider** to choose how much review to run. Install both on the machine running the harness. Strands runs locally even when you use OpenRouter or point the coding model at another server.
+
+1. Install Node.js 22.19 or newer, pnpm 10 and [Ollama](https://ollama.com/download). We verified Ollama 0.40.26 on Apple silicon. The server must support `/v1/systemone` and the `strands-decider` model.
+2. Start the Ollama app or run `ollama serve` in a separate terminal. The classifier connects to `http://127.0.0.1:11434/v1/systemone`. Leave the server running.
+3. Download the models. Skip the Glimmer download if you're using a different coding model.
+
+   ```sh
+   ollama pull strands-decider
+   ollama pull muse-glimmer-1.5:latest
+   ollama list
+   ```
+
+4. From this checkout, install the dependencies and check that Strands can classify a sample edit.
+
+   ```sh
+   pnpm install --frozen-lockfile
+   pnpm check:strands
+   ```
+
+   Look for `Strands ready`. The check uses a synthetic README edit, reads no project files and makes no edits. The first call can take longer while Ollama loads the model.
+
+If the check fails, run `ollama show strands-decider` and look for the `decision` capability. If the model is missing, repeat the pull. If the endpoint is unavailable, check `ollama --version`, update or restart Ollama and make sure the local server listens on port 11434. Run the check again on the same machine as the harness.
+
 ## Run
 
-Use Node.js 22.19 or newer and pnpm 10. Start Ollama and check which models are installed with `ollama list`.
-
 ```sh
-pnpm install
 pnpm start
 ```
 
@@ -24,16 +46,16 @@ On Apple silicon, use Ollama 0.40.26 or later for Muse Glimmer. Version 0.40.25 
 
 For hosted inference, set `OPENROUTER_API_KEY` in the environment or in the ignored `.env` file, then use `pnpm start --provider openrouter`. This sends prompts and tool results to OpenRouter and its inference provider. The hosted default is `meta/muse-glimmer-1.5` with low reasoning effort and a 4,096-token output limit per call.
 
-The local client connects to Ollama at `http://127.0.0.1:11434/v1`. A custom `OLLAMA_HOST` changes where prompts and file contents go. Use a local server and a locally installed model to keep them on your machine.
+The local client connects to Ollama at `http://127.0.0.1:11434/v1`. A custom `OLLAMA_HOST` changes the coding model endpoint only. Strands always connects to the loopback address above. Use a local server and a locally installed model to keep them on your machine.
 
 ## Use in T3 Code
 
 The [Agent Client Protocol](https://agentclientprotocol.com/) entry point runs over stdio. T3 Code launches the harness in the thread's workspace. The harness runs Ollama, the same guarded file tools, host Bash and the [same verification steps](#how-a-turn-works) as the terminal.
 
-1. On the machine running the T3 Code server, start Ollama and choose an installed model with tool support. Run these commands in this checkout.
+1. Complete [Ollama and Strands setup](#set-up-ollama-and-strands) on the machine running the T3 Code server. Choose an installed coding model with tool support. Run these commands in this checkout.
 
    ```sh
-   pnpm install --frozen-lockfile
+   pnpm check:strands
    pnpm build
    node -p 'process.execPath'
    node -p 'require("node:path").resolve("dist/src/acp-cli.js")'
@@ -42,6 +64,8 @@ The [Agent Client Protocol](https://agentclientprotocol.com/) entry point runs o
 2. In **Settings → Providers → Add provider**, choose the manual **Local command** option. Name it **Local Model Harness**. Use the first printed path as the executable and the second as the first argument. Enter arguments on separate rows without shell quoting. See [T3 Code's ACP guide](https://t3.codes/docs/providers-acp).
 3. Optionally add `--model` and a model name as two more rows. Repeat the pair for each model you want in the picker. The first is the default. With no arguments after the script path, the harness uses `OLLAMA_MODEL` or `muse-glimmer-1.5:latest`. You can also pass `--max-steps` and a positive integer or `unlimited` as two rows.
 4. Start a thread, select **Local Model Harness** and a model, and choose **Supervised**. Try “Read the README and summarize it.” Then ask for a small edit and check the proposal before approving it.
+
+**Upgrading an existing provider?** Remove the old `--review-shadow` argument if present. You can also remove `HARNESS_REVIEW_SHADOW` from the environment. Run `pnpm build` and start a fresh provider process. Keep the coding model selected in T3 Code. The harness calls Strands automatically.
 
 **Check the thread's permission mode.** The agent requests approval for every write, edit, deletion, Bash command and web request. T3 Code can answer automatically, including in Full access. Host Bash can access files outside the workspace and the network. Stop cancels generation and pending approvals. Changes already made stay on disk.
 
@@ -95,19 +119,19 @@ Terminal conversations (`pnpm start`) live in memory. Use `/clear` to start over
 
 T3 Code and the terminal allow 500 model steps per turn by default. A step is one model response and can include multiple tool calls. Set `--max-steps 1000` or `HARNESS_MAX_STEPS=1000` to change it. Use `--max-steps unlimited` to remove the harness limit. The model's context and output limits still apply. A loop can run indefinitely and incur costs on hosted models.
 
-The agent checks its work during implementation. File writes and replacements are read back and compared with the intended text. Simple edits, ordinary chat and shell commands alone finish without extra model reviews. Use the file tools for changes since the harness cannot measure edits inside arbitrary Bash commands.
+The agent checks its work during implementation. The harness reads back file writes and replacements to verify the saved text. After a successful turn with a completed file change or Bash command and at least two steps left, the harness asks Strands once how much extra review to run. This includes shell commands with nonzero exits, which can still change files. Chat, file reads and web research alone skip classification.
 
-After substantial changes the same model runs two independent read-only checks, one from a caller's perspective and one against the requirements. Each starts from the conversation after implementation. Only file reads and listings are available. The heuristic counts six or more changed lines across successful writes and replacements outside plain text and documentation (`.txt`, `.md`, `.markdown`, `.rst`), or a deletion. A full write counts the supplied text. A replacement counts the larger changed span once, even with replace-all.
+| Strands classification | Extra checks by the coding model |
+| --- | --- |
+| Exploration, documentation or mechanical change | None |
+| Localized behavior change | One check from a caller's perspective |
+| Substantial or sensitive change | Caller check and an independent check against the original requirements |
 
-Both checks share the remaining steps, reserving one tool-free reply to summarize results, identify unfinished checks and separate unrelated findings. With only two steps left, the caller check and summary run. With fewer, the implementation answer stands. The [Harbor verification study](bench/experiments/unified.md) retains its original eight-step checks for reproducibility.
+Each review starts from the conversation after implementation and can only read files and list directories. The coding model uses one reserved, tool-free step to summarize completed work, unfinished checks and unrelated findings. With only two steps left, it can run one check and summarize. Classification itself does not consume a coding step. A [study of the classifier](bench/experiments/work-classification.md) describes cases it missed.
 
-After an output cutoff the agent checks what actually reached disk. A second cutoff after work began prompts smaller writes. It never replays partial commands. Cancellation, a denied approval or a model error suppresses follow-ups.
+Strands receives short excerpts of the original request, completed edits and shell commands, plus shell exit codes. These excerpts can contain sensitive data even after redaction. The harness excludes tool output and model reasoning. If the local classifier fails, returns an invalid decision or takes longer than 20 seconds, the harness keeps the completed answer and displays an automatic review warning. Run `pnpm check:strands` to diagnose it.
 
-### Optional Strands shadow mode
-
-Add `--review-shadow` as a T3 Code provider argument or run `HARNESS_REVIEW_SHADOW=1 pnpm start` in the terminal. This requires a locally installed `strands-decider` on Ollama at `127.0.0.1:11434`. Shadow mode is off by default. It compares the review policies in the background after implementation, before automatic reviews. Only the existing heuristic schedules reviews. See the [classification results and reproduction steps](bench/experiments/work-classification.md).
-
-The classifier receives short excerpts from the request, completed edits and commands, plus shell exit codes. These may contain sensitive data even after redaction. The classifier always uses local Ollama, including when the coding model runs elsewhere. No tool output or reasoning is included. The harness appends the timestamp, class, score, latency and proposed review counts to `~/.local-model-harness/review-shadow.jsonl`. A failed classification records an unavailable flag. File logging is best effort. Shadow mode consumes local memory and inference time.
+After an output cutoff the agent checks what actually reached disk. A second cutoff after work began prompts smaller writes. It never replays partial commands. Cancellation, a denied approval or a model error suppresses follow-ups. The [Harbor verification study](bench/experiments/unified.md) retains its original benchmark protocol for reproducibility.
 
 ## Benchmarks
 
@@ -174,5 +198,6 @@ Tests use temporary directories and a scripted model, so they run without Ollama
 - [src/bash.ts](src/bash.ts) defines the command tool, output limits and interactive host process.
 - [src/workspace.ts](src/workspace.ts) defines the file tools, search and path checks.
 - [src/container-tools.ts](src/container-tools.ts) implements file operations inside Harbor.
+- [src/review-classifier.ts](src/review-classifier.ts) builds the bounded request and maps Strands decisions to review counts.
 - [src/verification.ts](src/verification.ts) controls review and cutoff recovery.
 - [src/terminal.ts](src/terminal.ts) handles input and approvals. [src/transcript.ts](src/transcript.ts) renders session events.

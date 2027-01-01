@@ -22,7 +22,8 @@
     "benchmark:arena": "tsx bench/arena/run.ts",
     "benchmark:compare": "tsx bench/compare.ts",
     "benchmark:scope": "tsx bench/decisions/work.ts",
-    "benchmark:scope:report": "tsx bench/decisions/work-report.ts"
+    "benchmark:scope:report": "tsx bench/decisions/work-report.ts",
+    "check:strands": "tsx src/check-strands.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.16.1",
