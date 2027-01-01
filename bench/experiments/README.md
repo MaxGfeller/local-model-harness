@@ -2,6 +2,8 @@
 
 **Current workflow.** Use `pnpm benchmark --suite coding` to evaluate the single agent. Compare [Git revisions](../README.md#compare-multiple-revisions) with the same task list. Historical profile names, commands and recommendations below describe the revisions under study. The last revision accepting profile selection is `b7578d8`.
 
+The [Strands work classification study](work-classification.md) compares review counts on 60 labeled changes and decisions on 71 saved attempts.
+
 The [unified loop study](unified.md) compares two follow-up checks on identical solutions and tests the selected loop from scratch. The checklist gained four passes and lost one across 39 pairs. The integrated agent passed 17/20 fresh attempts.
 
 The [adaptive profile study](adaptive.md) combines all 20 local coding tasks, compares caller and specification reviews, and tests planning and verification. Its [companion study](adaptive-replays.md) covers file-only tasks, paired reviews, Strands and context compaction.
