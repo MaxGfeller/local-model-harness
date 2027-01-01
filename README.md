@@ -49,7 +49,7 @@ The ACP process supports text, text resources and model switching. It does not s
 
 Start a new thread after upgrading. The harness saves each completed turn, including tool results, and remembers the selected model. Reopen the thread in the same workspace and send a follow-up, even after restarting T3 Code. Loading history never reruns tools or requests old approvals. If the saved model is no longer configured, the harness uses the provider's default.
 
-The harness cannot recover sessions from before this upgrade. Cancelled or failed turns are excluded from its saved context. Any file changes already made remain on disk.
+When you stop an ACP turn, the harness keeps your request and finished tool results with an interruption marker. You can say “try again” after reconnecting. Partial replies, pending tools and approvals are discarded. File changes already made remain on disk. Failed requests and interruptions from before this upgrade cannot be recovered.
 
 **Prompts, model messages and tool output can contain sensitive data.** The harness stores them in plain text in `~/.local-model-harness/acp.sqlite` on the T3 Code server, with owner-only file permissions. Set `HARNESS_ACP_DIR` to an absolute directory in the provider's environment to change the location. Closing a session keeps the saved copy. ACP clients can list sessions with `session/list`, replay them with `session/load`, reconnect without replay with `session/resume` or remove the harness copy with `session/delete`.
 

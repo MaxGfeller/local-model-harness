@@ -7,7 +7,7 @@ import {
   type StopReason, type ToolCall, type ToolKind,
 } from "@agentclientprotocol/sdk";
 import type { Session, ToolCallInfo } from "@openharness/core";
-import type { LanguageModel } from "ai";
+import type { LanguageModel, ModelMessage } from "ai";
 import { createSession, stepLimit } from "./agent.js";
 import { AcpHistory } from "./acp-history.js";
 import { LoopDetector } from "./loop-detector.js";
@@ -125,6 +125,33 @@ class Turn {
 
   private text(text: string) {
     return this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+  }
+
+  // An abort can leave partial assistant output or an unanswered tool call.
+  // Rebuild only matched calls and results, never a proposal or an approval.
+  interrupted(prompt: string) {
+    const messages: ModelMessage[] = [{ role: "user", content: prompt }];
+    const calls = new Map<string, ToolCall>();
+    const updates: SessionUpdate[] = [];
+    for (const item of this.updates) {
+      if (item.sessionUpdate === "user_message_chunk") updates.push(item);
+      if (item.sessionUpdate === "tool_call") calls.set(item.toolCallId, item);
+      if (item.sessionUpdate !== "tool_call_update") continue;
+      const call = calls.get(item.toolCallId);
+      if (!call?.name) continue;
+      updates.push({ ...call, sessionUpdate: "tool_call" }, item);
+      const ref = { toolCallId: call.toolCallId, toolName: call.name };
+      const value = typeof item.rawOutput === "string" ? item.rawOutput : JSON.stringify(item.rawOutput);
+      messages.push(
+        { role: "assistant", content: [{ ...ref, type: "tool-call", input: call.rawInput }] },
+        { role: "tool", content: [{ ...ref, type: "tool-result",
+          output: { type: item.status === "failed" ? "error-text" : "text", value } }] },
+      );
+    }
+    const text = "Turn interrupted. Changes may remain on disk. Only continue if requested and recheck current state.";
+    messages.push({ role: "assistant", content: text });
+    updates.push({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Turn interrupted." } });
+    return { messages, updates };
   }
 
   // OpenHarness may ask for approval before the stream yields tool.start.
@@ -371,7 +398,12 @@ export function harnessAgent(options: HarnessOptions = {}) {
         return response;
       } catch (error) {
         state.session.messages = before;
-        if (turn.signal.aborted) return { stopReason: "cancelled" };
+        if (turn.signal.aborted) {
+          const interrupted = turn.interrupted(text);
+          state.revision = history.save(state, state.model, interrupted);
+          state.session.messages = [...before, ...interrupted.messages];
+          return { stopReason: "cancelled" };
+        }
         throw error;
       } finally {
         turn.controller.abort();

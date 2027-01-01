@@ -134,16 +134,43 @@ test("ACP cancel interrupts a pending approval and ignores a late allow", { time
   respond({ outcome: { outcome: "selected", optionId: "allow" } });
   assert.equal((await send("Continue")).stopReason, "end_turn");
   const input = JSON.stringify(model.doStreamCalls.at(-1)?.prompt);
-  assert.match(input, /First turn.*remembered.*Continue/);
-  assert.doesNotMatch(input, /Write a note/);
+  assert.match(input, /First turn.*remembered.*Write a note.*Turn interrupted.*Continue/);
+  assert.doesNotMatch(input, /tool-call|Proposed change/);
   assert.deepEqual(await readdir(cwd), []);
   await agent.request(session.close, { sessionId });
   await assert.rejects(send("closed"), RequestError);
   const restored = await reconnect(t, historyDirectory, script());
   await restored.agent.request(session.load, { sessionId, cwd, mcpServers: [] });
   assert.deepEqual(restored.replay.filter(u => u.sessionUpdate === "user_message_chunk").map(u => u.content),
-    [{ type: "text", text: "First turn" }, { type: "text", text: "Continue" }]);
+    ["First turn", "Write a note", "Continue"].map(text => ({ type: "text", text })));
   assert.ok(!restored.replay.some(u => u.sessionUpdate === "tool_call"));
+});
+
+test("cancelled first request survives reconnect with finished results but no pending operations", { timeout: 5000 }, async t => {
+  let ready!: () => void;
+  const pending = new Promise<void>(resolve => { ready = resolve; });
+  const first = await connect(t, script({ toolName: "readFile", input: { filePath: "note" } }, write),
+    () => { ready(); return new Promise(() => {}); });
+  const { cwd, sessionId, historyDirectory } = first;
+  await writeFile(join(cwd, "note"), "previous-value");
+  const turn = first.send("Update the examples after checking the note");
+  await pending;
+  await first.agent.notify(session.cancel, { sessionId });
+  assert.equal((await turn).stopReason, "cancelled");
+  first.connection.close();
+  await writeFile(join(cwd, "note"), "replacement");
+
+  const model = script("retry");
+  const { agent, replay, permissions } = await reconnect(t, historyDirectory, model);
+  await agent.request(session.load, { cwd, sessionId, mcpServers: [] });
+  assert.deepEqual(replay.map(u => u.sessionUpdate),
+    ["user_message_chunk", "tool_call", "tool_call_update", "agent_message_chunk"]);
+  await agent.request(session.prompt, { sessionId, prompt: [{ type: "text", text: "Try again" }] });
+  const input = JSON.stringify(model.doStreamCalls[0]?.prompt);
+  assert.match(input, /Update the examples.*readFile.*tool-result.*previous-value.*Turn interrupted.*Try again/);
+  assert.doesNotMatch(input, /writeFile|Proposed change/);
+  assert.deepEqual(permissions, []);
+  assert.equal(await readFile(join(cwd, "note"), "utf8"), "replacement");
 });
 
 test("ACP rejects invalid workspaces, unsupported attachments and unconfigured models", async t => {
