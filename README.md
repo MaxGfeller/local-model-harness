@@ -20,6 +20,8 @@ pnpm start ~/projects/my-app --model gpt-oss:20b
 
 The model defaults to `muse-glimmer-1.5:latest`. Set `OLLAMA_MODEL` to change the default or pass `--model` for one session. Muse Glimmer uses low reasoning effort to keep tool calls responsive. Other models use their defaults.
 
+On Apple silicon, use Ollama 0.40.26 or later for Muse Glimmer. Version 0.40.25 could discard a long shared prompt after a reply changed. See the [cache comparison and reproduction steps](bench/experiments/ollama-cache.md).
+
 For hosted inference, set `OPENROUTER_API_KEY` in the environment or in the ignored `.env` file, then use `pnpm start --provider openrouter`. This sends prompts and tool results to OpenRouter and its inference provider. The hosted default is `meta/muse-glimmer-1.5` with low reasoning effort and a 4,096-token output limit per call.
 
 The local client connects to Ollama at `http://127.0.0.1:11434/v1`. A custom `OLLAMA_HOST` changes where prompts and file contents go. Use a local server and a locally installed model to keep them on your machine.
