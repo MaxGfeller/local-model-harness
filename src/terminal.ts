@@ -109,12 +109,14 @@ export function startTerminal(
         if (controller.signal.aborted) continue;
         if (evidence.continuations > announcedFollowUp) {
           announcedFollowUp = evidence.continuations;
-          if (evidence.review === "final") {
+          if (evidence.review === "summary") {
+            transcript.notice("Summarizing changes and remaining issues…");
+          } else if (evidence.review === "final") {
             transcript.notice("Checking the saved result against the original requirements…");
           } else if (evidence.review === "caller") {
             transcript.notice("Checking an untested case from the caller’s perspective…");
           } else if (announcedFollowUp === 2) {
-            transcript.notice("Output limit reached twice. Trying smaller writes for up to 8 more steps.");
+            transcript.notice("Output limit reached twice. Trying smaller writes.");
           } else {
             transcript.notice("Output limit reached. Resuming…");
           }
@@ -126,7 +128,7 @@ export function startTerminal(
         }
         if (event.type === "reasoning.delta") continue;
         if (event.type === "step.start")
-          loader.setMessage(`Step ${event.stepNumber}/${maxSteps}  ·  Esc cancel`);
+          loader.setMessage(`Step ${event.stepNumber}${Number.isFinite(maxSteps) ? "/" + maxSteps : ""}  ·  Esc cancel`);
         if (event.type === "retry") loader.setMessage(`Retry ${event.attempt}  ·  Esc cancel`);
         transcript.append(event);
         ui.requestRender();

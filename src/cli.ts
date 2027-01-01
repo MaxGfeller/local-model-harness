@@ -6,7 +6,7 @@ import { toolOutput } from "./tool-output.js";
 import { stepLimit } from "./agent.js";
 import { startTerminal } from "./terminal.js";
 
-const usage = `Usage: pnpm start [directory] [--provider ollama|openrouter] [--model <name>] [--max-steps <n>] [--max-output-tokens <n>] [--tool-output standard|compact]
+const usage = `Usage: pnpm start [directory] [--provider ollama|openrouter] [--model <name>] [--max-steps <n|unlimited>] [--max-output-tokens <n>] [--tool-output standard|compact]
 
 Defaults to the current directory and Ollama (${defaultModel("ollama")}).
 Set OLLAMA_MODEL or OLLAMA_HOST to override the defaults.`;

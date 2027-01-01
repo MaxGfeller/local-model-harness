@@ -1,5 +1,5 @@
 import { lstatSync, realpathSync } from "node:fs";
-import { unlink } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { createFsTools, NodeFsProvider } from "@openharness/core";
 import { tool } from "ai";
@@ -11,6 +11,15 @@ import { toolOutput } from "./tool-output.js";
  * Check existing parents too, since a new file can sit below a symlink.
  */
 class Workspace extends NodeFsProvider {
+  // Both writeFile and editFile go through here. Check the saved text even
+  // for tiny changes that won't get a separate model review.
+  override async writeFile(filePath: string, content: string) {
+    await super.writeFile(filePath, content);
+    if (await readFile(this.resolvePath(filePath), "utf8") !== content) {
+      throw new Error("The saved file did not match the requested content. Inspect it before retrying.");
+    }
+  }
+
   override resolvePath(filePath: string): string {
     const root = super.resolvePath(".");
     const target = super.resolvePath(filePath);

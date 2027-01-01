@@ -1,17 +1,55 @@
 import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
 
+// Ignore unchanged context included to make a replacement unambiguous.
+function changedLines(before: string, after: string) {
+  const a = before.split("\n");
+  const b = after.split("\n");
+  let start = 0;
+  while (start < a.length && a[start] === b[start]) start++;
+  while (a.length > start && b.length > start && a.at(-1) === b.at(-1)) {
+    a.pop();
+    b.pop();
+  }
+  return Math.max(a.length, b.length) - start;
+}
+
 /** State is scoped to a single user turn, including its follow-ups. */
 export class Evidence {
   continuations = 0;
   get reminded() { return this.continuations > 0; }
   worked = false;
   declined = false;
-  review?: "caller" | "final";
+  private pending = new Map<string, number>();
+  private lines = 0;
+  private deleted = false;
+  // A replace-all is one mechanical edit regardless of how often it matches.
+  get substantial() { return this.deleted || this.lines >= 6; }
+  review?: "caller" | "final" | "summary";
   get auditing() { return this.review !== undefined; }
 
   observe(event: SessionEvent) {
+    if (event.type === "tool.start") {
+      if (event.toolName === "editFile" || event.toolName === "writeFile") {
+        const input = event.input as {
+          filePath?: unknown; oldString?: unknown; newString?: unknown; content?: unknown;
+        } | undefined;
+        if (typeof input?.filePath === "string" && /\.(?:txt|md|markdown|rst)$/i.test(input.filePath)) return;
+        const before = input?.oldString ?? "";
+        const after = input?.newString ?? input?.content;
+        if (typeof before === "string" && typeof after === "string") {
+          this.pending.set(event.toolCallId, changedLines(before, after));
+        }
+      }
+      return;
+    }
     if (event.type === "tool.error" && event.error.includes("ToolDeniedError")) this.declined = true;
     if (event.type !== "tool.done" && event.type !== "tool.error") return;
+    const lines = this.pending.get(event.toolCallId);
+    this.pending.delete(event.toolCallId);
+    if (event.type === "tool.done" && !(event.output as { error?: string })?.error) {
+      if (lines) this.lines += lines;
+      if (event.toolName === "deleteFile") this.deleted = true;
+    }
     // Even a failing shell command may have modified the workspace.
     if (["bash", "editFile", "writeFile", "deleteFile"].includes(event.toolName)) this.worked = true;
   }
@@ -50,28 +88,54 @@ export const splitReminder =
   "Two replies were cut off. Use the next tool call to save ONE small self-contained part now. " +
   "Keep every command under 500 tokens. Build up the solution across commands, then test and finish briefly.";
 
-// Never replay partial JSON. Each retry starts from the last saved state
-// and spends steps from the original turn budget.
+const scope = "Review only the requested change. Use existing evidence first. Read files only to resolve a specific uncertainty. " +
+  "Do not modify anything or investigate unrelated issues. Report any incidental findings separately. Keep findings brief.";
+const callerCheck = "Check the saved change from a caller's perspective. Look for a concrete counterexample to the requested behavior. " + scope;
+const requirementsCheck = "Audit the saved solution against the original request. Identify any missing requirement or unverified claim. " + scope;
+const summary = "Give the user a concise final answer now. Summarize completed work, actual checks and outstanding issues. " +
+  "Mention any unfinished review. Separate unrelated findings. Do not call tools.";
+
+type Policy = "interactive" | "benchmark" | "none";
+
+// Interactive checks share one budget. Reserve a response even if a check
+// ends on a tool call. Keep the historical Harbor experiment reproducible.
 function continuation(
-  evidence: Evidence, result: string, reason: string | undefined, remaining: number, canReview: boolean,
+  evidence: Evidence, result: string, reason: string | undefined, remaining: number, policy: Policy,
 ) {
-  // The caller check can spend its last step on an edit. Give the final
-  // check a chance to catch incomplete repairs, still within the turn limit.
-  if (evidence.review === "caller" && (result === "complete" || result === "max_steps")) {
-    evidence.review = "final";
-    return { maxSteps: Math.min(remaining, 8), reminder: finalReminder };
+  const truncated = result === "stopped" && reason === "length";
+  if (evidence.auditing) {
+    if (result !== "complete" && result !== "max_steps" && !truncated) return;
+    if (policy === "interactive") {
+      if (evidence.review === "caller" && remaining >= 2) {
+        evidence.review = "final";
+        return { maxSteps: remaining - 1, reminder: requirementsCheck };
+      }
+      if (evidence.review !== "summary") {
+        evidence.review = "summary";
+        return { maxSteps: 1, reminder: summary };
+      }
+    } else if (evidence.review === "caller" && remaining >= 2 && !truncated) {
+      evidence.review = "final";
+      return { maxSteps: Math.min(remaining, 8), reminder: finalReminder };
+    }
+    return;
   }
-  if (evidence.auditing || evidence.continuations >= 2) return;
-  if (result === "stopped" && reason === "length") {
+  if (remaining < 2) return;
+  if (truncated && evidence.continuations < 2) {
     if (!evidence.reminded) {
       return {
         maxSteps: remaining,
         reminder: "Your last response hit the output limit. Check what was actually saved. Continue the original task with short tool calls. Split long writes into small chunks, run the checks, then finish briefly.",
       };
     }
-    if (evidence.worked) return { maxSteps: Math.min(remaining, 8), reminder: splitReminder };
+    if (evidence.worked) return { maxSteps: policy === "interactive" ? remaining : Math.min(remaining, 8), reminder: splitReminder };
   }
-  if (canReview && evidence.worked && result === "complete") {
+  if (result !== "complete") return;
+  if (policy === "interactive" && evidence.substantial) {
+    evidence.review = "caller";
+    return { maxSteps: Math.max(1, remaining - 2), reminder: callerCheck };
+  }
+  if (policy === "benchmark" && evidence.continuations < 2 && evidence.worked) {
     evidence.review = "caller";
     return { maxSteps: Math.min(remaining, 8), reminder: reviewReminder };
   }
@@ -90,6 +154,10 @@ export async function* sendTurn(
   } = {},
 ): AsyncGenerator<SessionEvent> {
   const { agent } = session;
+  const policy: Policy = captureBeforeReview || !agent.tools?.bash ? "none"
+    : agent.tools.readFile ? "interactive" : "benchmark";
+  const unfinished: string[] = [];
+  let baseline: Session["messages"] | undefined;
   let current = session;
   let model = agent.model;
   let steps = 0;
@@ -117,12 +185,19 @@ export async function* sendTurn(
         turn = turn ? { ...turn, usage: combinedUsage(turn.usage, event.usage) } : event;
       } else yield event;
     }
-    if (current !== session) session.messages = current.messages;
+    if (baseline && evidence.review === "final") {
+      // Both reviewers start at the same saved solution. Join their evidence
+      // only for the summary, without duplicating the original conversation.
+      session.messages = [...session.messages, ...current.messages.slice(baseline.length)];
+    } else if (current !== session) session.messages = current.messages;
     const remaining = agent.maxSteps - steps;
+    if (baseline && (evidence.review === "caller" || evidence.review === "final")) {
+      if (done?.result !== "complete") unfinished.push(evidence.review === "caller" ? "caller check" : "requirements check");
+      if (evidence.review === "caller" && remaining < 2) unfinished.push("requirements check");
+    }
     let next;
-    if (done && turnFinished && remaining >= 2 && !failed && !signal?.aborted && !evidence.declined) {
-      const canReview = !!agent.tools?.bash && !captureBeforeReview;
-      next = continuation(evidence, done.result, finishReason, remaining, canReview);
+    if (done && turnFinished && remaining >= 1 && !failed && !signal?.aborted && !evidence.declined) {
+      next = continuation(evidence, done.result, finishReason, remaining, policy);
     }
     if (!next) {
       if (done) yield done;
@@ -134,17 +209,27 @@ export async function* sendTurn(
     if (finishReason === "length" && recoveryModel) model = recoveryModel;
     evidence.continuations++;
     prompt = next.reminder;
+    let tools = agent.tools;
+    if (policy === "interactive" && evidence.auditing) {
+      baseline ??= session.messages;
+      if (evidence.review === "summary" && unfinished.length) {
+        prompt += " The following checks did not finish: " + unfinished.join(", ") + ".";
+      }
+      tools = evidence.review === "summary" ? {} : {
+        readFile: agent.tools!.readFile!, listFiles: agent.tools!.listFiles!,
+      };
+    }
     current = new Session({
       agent: new Agent({
         name: agent.name,
         model,
-        tools: agent.tools,
+        tools,
         approve: agent.approve,
         maxSteps: next.maxSteps,
         instructions: false,
         systemPrompt: agent.systemPrompt,
       }),
     });
-    current.messages = session.messages;
+    current.messages = baseline && evidence.review === "final" ? baseline : session.messages;
   }
 }

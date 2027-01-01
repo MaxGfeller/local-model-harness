@@ -55,6 +55,7 @@ test("automatic approvals never expose host Bash or host files to terminal tasks
   assert.deepEqual(Object.keys(isolated.agent.tools!), ["bash"]);
   assert.equal(isolated.agent.maxSteps, 600);
   assert.equal(stepLimit("500"), 500);
+  assert.equal(stepLimit("unlimited"), Infinity);
   assert.throws(() => stepLimit("0"));
 });
 

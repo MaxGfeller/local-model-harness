@@ -207,7 +207,8 @@ class Turn {
       if (this.signal.aborted) continue;
       if (evidence.continuations > followUps) {
         followUps = evidence.continuations;
-        const notice = evidence.review === "final" ? "Checking the original requirements"
+        const notice = evidence.review === "summary" ? "Summarizing changes and remaining issues"
+          : evidence.review === "final" ? "Checking the original requirements"
           : evidence.review === "caller" ? "Checking the saved result" : "Resuming after output limit";
         await this.text("\n\n_" + notice + "…_\n\n");
       }

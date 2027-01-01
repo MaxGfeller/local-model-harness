@@ -38,7 +38,7 @@ The [Agent Client Protocol](https://agentclientprotocol.com/) entry point runs o
    ```
 
 2. In **Settings → Providers → Add provider**, choose the manual **Local command** option. Name it **Local Model Harness**. Use the first printed path as the executable and the second as the first argument. Enter arguments on separate rows without shell quoting. See [T3 Code's ACP guide](https://t3.codes/docs/providers-acp).
-3. Optionally add `--model` and a model name as two more rows. Repeat the pair for each model you want in the picker. The first is the default. With no arguments after the script path, the harness uses `OLLAMA_MODEL` or `muse-glimmer-1.5:latest`. You can also pass `--max-steps` and a positive integer.
+3. Optionally add `--model` and a model name as two more rows. Repeat the pair for each model you want in the picker. The first is the default. With no arguments after the script path, the harness uses `OLLAMA_MODEL` or `muse-glimmer-1.5:latest`. You can also pass `--max-steps` and a positive integer or `unlimited` as two rows.
 4. Start a thread, select **Local Model Harness** and a model, and choose **Supervised**. Try “Read the README and summarize it.” Then ask for a small edit and check the proposal before approving it.
 
 **Check the thread's permission mode.** The agent requests approval for every write, edit, deletion, Bash command and web request. T3 Code can answer automatically, including in Full access. Host Bash can access files outside the workspace and the network. Stop cancels generation and pending approvals. Changes already made stay on disk.
@@ -87,13 +87,19 @@ Try `pnpm start --tool-output compact` to limit Bash output to 4 KiB across both
 
 The dedicated file tools reject paths outside the workspace, links, special files, `.git`, `.env` and `.env.*`. These restrictions apply only to the file tools. Use a trusted workspace.
 
-Terminal conversations (`pnpm start`) live in memory. Each turn allows 500 model steps by default. One step can issue multiple tool calls. Override it with `pnpm start --max-steps 1000` or `HARNESS_MAX_STEPS`. The model's context window can fill sooner. Use `/clear` to start over.
+Terminal conversations (`pnpm start`) live in memory. Use `/clear` to start over.
 
 ### How a turn works
 
-The same agent handles every task. It inspects relevant code and callers, predicts concrete outcomes, makes changes and checks the saved work. After using Bash or changing files, the agent checks an untested assumption through the public interface. It then examines the saved solution for two additional risks against the requirements. Each check uses at most eight steps from the original budget. Both use the same approvals. Ordinary chat skips these checks. The [verification study](bench/experiments/unified.md) tracks how often extra checks fixed a solution or broke one.
+T3 Code and the terminal allow 500 model steps per turn by default. A step is one model response and can include multiple tool calls. Set `--max-steps 1000` or `HARNESS_MAX_STEPS=1000` to change it. Use `--max-steps unlimited` to remove the harness limit. The model's context and output limits still apply. A loop can run indefinitely and incur costs on hosted models.
 
-When a reply hits the output limit, the agent checks what actually reached disk. If a second reply is cut off after work began, it asks for smaller writes within eight remaining steps. It never replays partial commands. Cancellation, a denied approval or a model error suppresses follow-ups.
+The agent checks its work during implementation. File writes and replacements are read back and compared with the intended text. Simple edits, ordinary chat and shell commands alone finish without extra model reviews. Use the file tools for changes since the harness cannot measure edits inside arbitrary Bash commands.
+
+After substantial changes the same model runs two independent read-only checks, one from a caller's perspective and one against the requirements. Each starts from the conversation after implementation. Only file reads and listings are available. The heuristic counts six or more changed lines across successful writes and replacements outside plain text and documentation (`.txt`, `.md`, `.markdown`, `.rst`), or a deletion. A full write counts the supplied text. A replacement counts the larger changed span once, even with replace-all.
+
+Both checks share the remaining steps, reserving one tool-free reply to summarize results, identify unfinished checks and separate unrelated findings. With only two steps left, the caller check and summary run. With fewer, the implementation answer stands. The [Harbor verification study](bench/experiments/unified.md) retains its original eight-step checks for reproducibility.
+
+After an output cutoff the agent checks what actually reached disk. A second cutoff after work began prompts smaller writes. It never replays partial commands. Cancellation, a denied approval or a model error suppresses follow-ups.
 
 ## Benchmarks
 
