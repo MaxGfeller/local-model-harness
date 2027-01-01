@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { classify, comparePolicies, reviews, ReviewTrace } from "../../src/review-classifier.js";
-import { Evidence } from "../../src/verification.js";
+import { classify, reviews, ReviewTrace } from "../../src/review-classifier.js";
+import { historicalCounts } from "./work-baseline.js";
 import { loadSnapshot } from "./review.js";
 import { commits, patch } from "./work-commits.js";
 import { cases, type Action } from "./work-fixtures.js";
@@ -17,15 +17,14 @@ const decide = (state: string) => classify(state, undefined,
 
 async function run(prompt: string, actions: Action[]) {
   const trace = new ReviewTrace();
-  const evidence = new Evidence();
   for (const [i, { toolName, input, output = {} }] of actions.entries()) {
     const toolCallId = String(i);
-    for (const observer of [trace, evidence]) {
-      observer.observe({ type: "tool.start", toolCallId, toolName, input });
-      observer.observe({ type: "tool.done", toolCallId, toolName, output });
-    }
+    trace.observe({ type: "tool.start", toolCallId, toolName, input });
+    trace.observe({ type: "tool.done", toolCallId, toolName, output });
   }
-  return comparePolicies(trace, prompt, evidence.substantial, undefined, decide);
+  const result = await decide(trace.state(prompt));
+  const strands = reviews[result.kind];
+  return { ...result, strands, ...historicalCounts(actions, strands) };
 }
 
 // Both source reports use simple unquoted fields. Locate columns by name,

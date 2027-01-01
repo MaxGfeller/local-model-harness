@@ -81,6 +81,16 @@ async function connect(
   return { cwd, historyDirectory, updates, selected, connection, agent, sessionId, configOptions, create, send };
 }
 
+function strands(t: TestContext, choice: string) {
+  const states: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(url, "http://127.0.0.1:11434/v1/systemone");
+    states.push(JSON.parse(String(options.body)).state);
+    return Response.json({ answers: { work: { choice, probabilities: { [choice]: 0.8 } } } });
+  });
+  return states;
+}
+
 const write = { toolName: "writeFile", input: { filePath: "note", content: "hello" } };
 
 const implementation = {
@@ -89,6 +99,7 @@ const implementation = {
 };
 
 test("ACP validates small example replacements without reviewing shell checks or failed edits", async t => {
+  const states = strands(t, "mechanical");
   const edit = (filePath: string) => ({
     toolName: "editFile", input: { filePath, oldString: "old", newString: "new", replaceAll: true },
   });
@@ -100,10 +111,13 @@ test("ACP validates small example replacements without reviewing shell checks or
   for (const file of ["cli", "demo", "web"]) await writeFile(join(cwd, file), "old\nold");
   assert.equal((await send("Update the examples")).stopReason, "end_turn");
   assert.equal(model.doStreamCalls.length, 6);
+  assert.equal(states.length, 1);
+  assert.equal(JSON.parse(states[0]!).edits, 3);
   for (const file of ["cli", "demo", "web"]) assert.equal(await readFile(join(cwd, file), "utf8"), "new\nnew");
 });
 
 test("long text and documentation writes finish without implementation reviews", async t => {
+  const states = strands(t, "documentation");
   const content = Array.from({ length: 10 }, (_, i) => String(i + 1)).join("\n");
   const model = script(...["numbers.txt", "README.MD"].map(filePath => ({
     toolName: "writeFile", input: { filePath, content },
@@ -113,11 +127,13 @@ test("long text and documentation writes finish without implementation reviews",
   assert.equal(await readFile(join(cwd, "numbers.txt"), "utf8"), content);
   assert.equal(await readFile(join(cwd, "README.MD"), "utf8"), content);
   assert.equal(model.doStreamCalls.length, 3);
+  assert.equal(states.length, 1);
 });
 
 test("ACP gives independent read-only checks a shared budget and reserves a tool-free answer", async t => {
+  const states = strands(t, "substantial");
   const read = { toolName: "readFile", input: { filePath: "note" } };
-  for (const budget of [4, 5, 14]) {
+  for (const [i, budget] of [4, 5, 14].entries()) {
     const caller = budget === 14 ? [...Array(9).fill(read), "caller verdict"] : [read];
     const audit = budget === 4 ? [] : [read];
     const model = script(implementation, "saved", ...caller, ...audit, "summary");
@@ -126,6 +142,7 @@ test("ACP gives independent read-only checks a shared budget and reserves a tool
     assert.equal(result.stopReason, "end_turn");
     const calls = model.doStreamCalls;
     assert.equal(calls.length, budget);
+    assert.equal(states.length, i + 1);
     assert.equal(Reflect.get(result, "usage").outputTokens, budget);
     for (const call of calls.slice(2, -1)) {
       assert.deepEqual(call.tools?.map(tool => tool.name).sort(), ["listFiles", "readFile"]);
@@ -142,7 +159,70 @@ test("ACP gives independent read-only checks a shared budget and reserves a tool
   }
 });
 
+test("a single line can receive two reviews and a large write can receive none", async t => {
+  const model = script(write, "saved", "caller", "audit", "summary", implementation, "reformatted");
+  const states = strands(t, "sensitive");
+  const { send } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }));
+  assert.equal((await send("Change access control")).stopReason, "end_turn");
+  assert.equal(states.length, 1);
+  assert.equal(model.doStreamCalls.length, 5);
+  t.mock.restoreAll();
+  const next = strands(t, "mechanical");
+  assert.equal((await send("Reformat the code")).stopReason, "end_turn");
+  assert.equal(next.length, 1);
+  assert.equal(model.doStreamCalls.length, 7);
+  assert.doesNotMatch(next[0]!, /Change access control|caller|summary/);
+});
+
+test("a localized change uses the remaining steps for one check and a final answer", async t => {
+  const states = strands(t, "localized");
+  const read = { toolName: "readFile", input: { filePath: "note" } };
+  const model = script(write, "saved", read, "checked", "summary");
+  const { send } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }), "5");
+  const result = await send("Fix the validation rule");
+  assert.equal(result.stopReason, "end_turn");
+  assert.equal(states.length, 1);
+  assert.equal(Reflect.get(result, "usage").outputTokens, 5);
+  const last = model.doStreamCalls.at(-1)!;
+  assert.equal(last.tools?.length ?? 0, 0);
+  assert.match(JSON.stringify(last.prompt), /caller.*checked.*final answer/);
+  assert.doesNotMatch(JSON.stringify(last.prompt), /Audit the saved solution|did not finish/);
+});
+
+test("classifier failure warns once without losing the saved answer or falling back to size", async t => {
+  const requests = t.mock.method(globalThis, "fetch", async () => { throw new Error("private failure"); });
+  const model = script(implementation, "saved", "next");
+  const { send, updates } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }));
+  assert.equal((await send("Write code")).stopReason, "end_turn");
+  assert.match(JSON.stringify(updates), /saved.*Automatic review skipped.*ollama pull strands-decider/);
+  assert.doesNotMatch(JSON.stringify(updates), /private failure/);
+  await send("Follow up");
+  assert.equal(requests.mock.callCount(), 1);
+  assert.equal(model.doStreamCalls.length, 3);
+  assert.match(JSON.stringify(model.doStreamCalls[2]?.prompt), /saved.*Follow up/);
+  assert.doesNotMatch(JSON.stringify(model.doStreamCalls[2]?.prompt), /Automatic review skipped/);
+});
+
+test("ACP cancellation interrupts pending classification and suppresses reviews", { timeout: 5000 }, async t => {
+  let started!: () => void;
+  const pending = new Promise<void>(resolve => { started = resolve; });
+  t.mock.method(globalThis, "fetch", (_url: string, options: RequestInit) => new Promise<Response>((_, reject) => {
+    options.signal!.addEventListener("abort", () => reject(options.signal!.reason), { once: true });
+    started();
+  }));
+  const model = script(implementation, "saved");
+  const { send, updates, agent, sessionId } = await connect(t, model, () =>
+    ({ outcome: { outcome: "selected", optionId: "allow" } }));
+  const response = send("Write code");
+  await pending;
+  await agent.notify(session.cancel, { sessionId });
+  assert.equal((await response).stopReason, "cancelled");
+  assert.equal(model.doStreamCalls.length, 2);
+  assert.doesNotMatch(JSON.stringify(updates), /Automatic review skipped|Checking the saved result/);
+});
+
 test("ACP streams tools and text, gates mutations and preserves history across model switches", async t => {
+  const states = strands(t, "documentation");
   const model = script(write, { toolName: "readFile", input: { filePath: "note" } }, "hello",
     { toolName: "deleteFile", input: { filePath: "note" } }, "declined", "other session");
   const requests: RequestPermissionRequest[] = [];
@@ -159,6 +239,7 @@ test("ACP streams tools and text, gates mutations and preserves history across m
   await send("Delete");
   await send("New conversation", (await create()).sessionId);
   assert.deepEqual(selected, ["one", "two", "one"]);
+  assert.equal(states.length, 1);
   assert.deepEqual(requests.map(r => r.toolCall.kind), ["edit", "delete"]);
   assert.deepEqual(requests[0]?.toolCall.rawInput, write.input);
   assert.equal(await readFile(join(cwd, "note"), "utf8"), "hello");
@@ -346,6 +427,7 @@ async function reconnect(t: TestContext, historyDirectory: string, model: MockLa
 }
 
 test("load replays public history and restores tool context, reviews and model across restarts", async t => {
+  const states = strands(t, "substantial");
   const first = await connect(t, script(implementation, "saved", "checked", "reviewed", "summary"), () =>
     ({ outcome: { outcome: "selected", optionId: "allow" } }));
   const { cwd, historyDirectory, sessionId } = first;
@@ -355,6 +437,8 @@ test("load replays public history and restores tool context, reviews and model a
     { type: "text", text: "<t3_code_instructions>\nclient settings\n</t3_code_instructions>\n\n<user_request>\nSave a note\n</user_request>" },
     { type: "text", text: "<runtime_info>client context</runtime_info>" },
   ] });
+  assert.equal(states.length, 1);
+  assert.equal(JSON.parse(states[0]!).request, "Save a note");
   await first.agent.request(session.setConfigOption, { sessionId, configId: "model", value: "two" });
   await first.agent.request(session.close, { sessionId });
   first.connection.close();

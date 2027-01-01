@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { recordShadow } from "../src/review-shadow.js";
 import { test } from "node:test";
-import { classify, comparePolicies, ReviewTrace } from "../src/review-classifier.js";
-import { Evidence } from "../src/verification.js";
+import { classify, ReviewTrace } from "../src/review-classifier.js";
+import { historicalCounts } from "../bench/decisions/work-baseline.js";
 import { cases } from "../bench/decisions/work-fixtures.js";
 
 test("review input uses only bounded, completed actions and the visible T3 request", () => {
@@ -20,7 +16,7 @@ test("review input uses only bounded, completed actions and the visible T3 reque
   const state = trace.state("<t3_code_instructions>hidden</t3_code_instructions><user_request>Save</user_request>");
   assert.match(state, /Save.*file.ts.*redacted/);
   assert.doesNotMatch(state, /private|hidden|pending|failed|secret|unrelated|z{110}/);
-  assert.equal(trace.shortcut(), undefined);
+  assert.equal(trace.hasActivity, true);
 });
 
 test("classify uses only local System One and rejects malformed judge output", async () => {
@@ -36,43 +32,14 @@ test("classify uses only local System One and rejects malformed judge output", a
   }
 });
 
-test("shortcuts cannot change the production heuristic and allow for shell writes", async () => {
-  const decide = async () => ({ kind: "localized" as const, score: 0.8, ms: 10 });
+test("replay keeps the historical controls separate from runtime classification", () => {
   const ids = new Set<string>();
-  for (const [id, , prompt, ...actions] of cases) {
+  for (const [id, , , ...actions] of cases) {
     assert.ok(!ids.has(id));
     ids.add(id);
-    const trace = new ReviewTrace();
-    const evidence = new Evidence();
-    for (const [i, { toolName, input, output = {} }] of actions.entries()) {
-      for (const observer of [trace, evidence]) {
-        observer.observe({ type: "tool.start", toolCallId: String(i), toolName, input });
-        observer.observe({ type: "tool.done", toolCallId: String(i), toolName, output });
-      }
-    }
-    const result = await comparePolicies(trace, prompt, evidence.substantial, undefined, decide);
-    assert.equal(result.strands, 1);
-    assert.equal(result.heuristic, evidence.substantial ? 2 : 0);
+    const result = historicalCounts(actions, 1);
     if (["auth-read", "note", "unapplied"].includes(id)) assert.equal(result.hybrid, 0);
     if (["transport", "delete-doc"].includes(id)) assert.equal(result.hybrid, 2);
     if (["failing", "examples", "guide-test"].includes(id)) assert.equal(result.hybrid, 1);
   }
-});
-
-test("shadow log contains decisions and sanitized failures only", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "scope-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const trace = new ReviewTrace();
-  await recordShadow(trace, "private request", false, dir, async () => ({
-    kind: "exploration", score: 0.7, ms: 1, heuristic: 0, strands: 0, hybrid: 0, shortcut: "exploration",
-  }));
-  await recordShadow(trace, "private request", true, dir, async () => { throw new Error("private error"); });
-  const file = join(dir, "review-shadow.jsonl");
-  assert.equal((await stat(file)).mode & 0o777, 0o600);
-  const log = await readFile(file, "utf8");
-  assert.doesNotMatch(log, /private/);
-  const rows = log.trim().split("\n").map(row => JSON.parse(row));
-  assert.equal(rows[0].kind, "exploration");
-  assert.equal(rows[1].unavailable, true);
-  assert.equal(rows[1].heuristic, 2);
 });

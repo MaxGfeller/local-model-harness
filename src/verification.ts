@@ -1,19 +1,5 @@
-import { ReviewTrace } from "./review-classifier.js";
-import { recordShadow } from "./review-shadow.js";
+import { classify, reviews, ReviewTrace } from "./review-classifier.js";
 import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
-
-// Ignore unchanged context included to make a replacement unambiguous.
-function changedLines(before: string, after: string) {
-  const a = before.split("\n");
-  const b = after.split("\n");
-  let start = 0;
-  while (start < a.length && a[start] === b[start]) start++;
-  while (a.length > start && b.length > start && a.at(-1) === b.at(-1)) {
-    a.pop();
-    b.pop();
-  }
-  return Math.max(a.length, b.length) - start;
-}
 
 /** State is scoped to a single user turn, including its follow-ups. */
 export class Evidence {
@@ -21,37 +7,12 @@ export class Evidence {
   get reminded() { return this.continuations > 0; }
   worked = false;
   declined = false;
-  private pending = new Map<string, number>();
-  private lines = 0;
-  private deleted = false;
-  // A replace-all is one mechanical edit regardless of how often it matches.
-  get substantial() { return this.deleted || this.lines >= 6; }
   review?: "caller" | "final" | "summary";
   get auditing() { return this.review !== undefined; }
 
   observe(event: SessionEvent) {
-    if (event.type === "tool.start") {
-      if (event.toolName === "editFile" || event.toolName === "writeFile") {
-        const input = event.input as {
-          filePath?: unknown; oldString?: unknown; newString?: unknown; content?: unknown;
-        } | undefined;
-        if (typeof input?.filePath === "string" && /\.(?:txt|md|markdown|rst)$/i.test(input.filePath)) return;
-        const before = input?.oldString ?? "";
-        const after = input?.newString ?? input?.content;
-        if (typeof before === "string" && typeof after === "string") {
-          this.pending.set(event.toolCallId, changedLines(before, after));
-        }
-      }
-      return;
-    }
     if (event.type === "tool.error" && event.error.includes("ToolDeniedError")) this.declined = true;
     if (event.type !== "tool.done" && event.type !== "tool.error") return;
-    const lines = this.pending.get(event.toolCallId);
-    this.pending.delete(event.toolCallId);
-    if (event.type === "tool.done" && !(event.output as { error?: string })?.error) {
-      if (lines) this.lines += lines;
-      if (event.toolName === "deleteFile") this.deleted = true;
-    }
     // Even a failing shell command may have modified the workspace.
     if (["bash", "editFile", "writeFile", "deleteFile"].includes(event.toolName)) this.worked = true;
   }
@@ -102,13 +63,13 @@ type Policy = "interactive" | "benchmark" | "none";
 // Interactive checks share one budget. Reserve a response even if a check
 // ends on a tool call. Keep the historical Harbor experiment reproducible.
 function continuation(
-  evidence: Evidence, result: string, reason: string | undefined, remaining: number, policy: Policy,
+  evidence: Evidence, result: string, reason: string | undefined, remaining: number, policy: Policy, checks: number,
 ) {
   const truncated = result === "stopped" && reason === "length";
   if (evidence.auditing) {
     if (result !== "complete" && result !== "max_steps" && !truncated) return;
     if (policy === "interactive") {
-      if (evidence.review === "caller" && remaining >= 2) {
+      if (evidence.review === "caller" && checks === 2 && remaining >= 2) {
         evidence.review = "final";
         return { maxSteps: remaining - 1, reminder: requirementsCheck };
       }
@@ -133,9 +94,9 @@ function continuation(
     if (evidence.worked) return { maxSteps: policy === "interactive" ? remaining : Math.min(remaining, 8), reminder: splitReminder };
   }
   if (result !== "complete") return;
-  if (policy === "interactive" && evidence.substantial) {
+  if (policy === "interactive" && checks > 0) {
     evidence.review = "caller";
-    return { maxSteps: Math.max(1, remaining - 2), reminder: callerCheck };
+    return { maxSteps: Math.max(1, remaining - checks), reminder: callerCheck };
   }
   if (policy === "benchmark" && evidence.continuations < 2 && evidence.worked) {
     evidence.review = "caller";
@@ -150,18 +111,17 @@ export async function* sendTurn(
   evidence: Evidence,
   signal?: AbortSignal,
   // Paired benchmarks save the workspace before review and replay it separately.
-  { captureBeforeReview = false, recoveryModel,
-    shadow = process.env.HARNESS_REVIEW_SHADOW === "1" ? recordShadow : undefined }: {
+  { captureBeforeReview = false, recoveryModel }: {
     captureBeforeReview?: boolean;
     recoveryModel?: Agent["model"];
-    shadow?: (trace: ReviewTrace, prompt: string, substantial: boolean) => Promise<void>;
   } = {},
 ): AsyncGenerator<SessionEvent> {
   const { agent } = session;
   const policy: Policy = captureBeforeReview || !agent.tools?.bash ? "none"
     : agent.tools.readFile ? "interactive" : "benchmark";
   const originalPrompt = prompt;
-  let trace = shadow && policy === "interactive" ? new ReviewTrace() : undefined;
+  const trace = policy === "interactive" ? new ReviewTrace() : undefined;
+  let checks = 0;
   const unfinished: string[] = [];
   let baseline: Session["messages"] | undefined;
   let current = session;
@@ -177,7 +137,7 @@ export async function* sendTurn(
     const offset = steps;
     for await (const event of current.send(prompt, { signal })) {
       evidence.observe(event);
-      trace?.observe(event);
+      if (!evidence.auditing) trace?.observe(event);
       if (event.type === "turn.start" && current !== session) continue;
       if (event.type === "error") failed = true;
       if (event.type === "step.start" || event.type === "step.done") {
@@ -200,17 +160,26 @@ export async function* sendTurn(
     const remaining = agent.maxSteps - steps;
     if (baseline && (evidence.review === "caller" || evidence.review === "final")) {
       if (done?.result !== "complete") unfinished.push(evidence.review === "caller" ? "caller check" : "requirements check");
-      if (evidence.review === "caller" && remaining < 2) unfinished.push("requirements check");
+      if (evidence.review === "caller" && checks === 2 && remaining < 2) unfinished.push("requirements check");
     }
     let next;
     if (done && turnFinished && !failed && !signal?.aborted && !evidence.declined) {
-      // Observe the saved solution once before either review. Do not wait for
-      // Ollama, consume an agent step or feed the prediction to the model.
-      if (trace && shadow && done.result === "complete") {
-        void shadow(trace, originalPrompt, evidence.substantial).catch(() => {});
-        trace = undefined;
+      // Classify once, after implementation and any cutoff recovery. Preserve
+      // the completed answer if Ollama fails, without guessing a review count.
+      if (!evidence.auditing && trace?.hasActivity && done.result === "complete" && remaining >= 2) {
+        try {
+          const { kind } = await classify(trace.state(originalPrompt), signal);
+          checks = reviews[kind];
+        } catch {
+          if (!signal?.aborted) {
+            yield { type: "text.delta", text: "\n\nAutomatic review skipped. Check that local Ollama is running " +
+              "at 127.0.0.1:11434 and run `ollama pull strands-decider`." };
+          }
+        }
       }
-      if (remaining >= 1) next = continuation(evidence, done.result, finishReason, remaining, policy);
+      if (remaining >= 1 && !signal?.aborted) {
+        next = continuation(evidence, done.result, finishReason, remaining, policy, checks);
+      }
     }
     if (!next) {
       if (done) yield done;
