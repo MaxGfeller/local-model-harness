@@ -10,7 +10,6 @@ import type { Session, ToolCallInfo } from "@openharness/core";
 import type { LanguageModel, ModelMessage } from "ai";
 import { createSession, stepLimit } from "./agent.js";
 import { AcpHistory } from "./acp-history.js";
-import { LoopDetector } from "./loop-detector.js";
 import { createModel, defaultModel } from "./model.js";
 import { Evidence, sendTurn } from "./verification.js";
 import { webLabel } from "./web.js";
@@ -197,23 +196,29 @@ class Turn {
 
   async run(session: Session, prompt: string) {
     const evidence = new Evidence();
-    const detector = new LoopDetector();
     let stopReason: StopReason = "end_turn";
     // T3 records these per-turn counters even when negotiating ACP v1.
     let usage: { inputTokens: number; outputTokens: number; totalTokens: number } | undefined;
     let failure: Error | undefined;
     let followUps = 0;
-    for await (const event of sendTurn(session, prompt, evidence, this.signal)) {
+    const events = sendTurn(session, prompt, evidence, this.signal, {
+      onLoop: loop => this.text("\n\nPossible loop (" + loop + "). Stop the turn to interrupt it.\n\n"),
+    });
+    for await (const event of events) {
       if (this.signal.aborted) continue;
       if (evidence.continuations > followUps) {
         followUps = evidence.continuations;
-        const notice = evidence.review === "summary" ? "Summarizing changes and remaining issues"
-          : evidence.review === "final" ? "Checking the original requirements"
-          : evidence.review === "caller" ? "Checking the saved result" : "Resuming after output limit";
-        await this.text("\n\n_" + notice + "…_\n\n");
+        if (!evidence.review) {
+          await this.text("\n\n_Resuming after output limit…_\n\n");
+        } else if (evidence.review !== "summary") {
+          // T3 joins adjacent message chunks into the final answer. Keep
+          // these progress labels transient and out of the replay transcript.
+          const text = evidence.review === "caller" ? "Checking the saved result…\n" : "Checking the original requirements…\n";
+          await this.client.notify(methods.client.session.update, {
+            sessionId: this.sessionId, update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text } },
+          });
+        }
       }
-      const loop = detector.observe(event);
-      if (loop) await this.text("\n\nPossible loop (" + loop + "). Stop the turn to interrupt it.\n\n");
       switch (event.type) {
         case "text.delta":
           await this.text(event.text);

@@ -1,4 +1,5 @@
 import { classify, reviews, ReviewTrace } from "./review-classifier.js";
+import { LoopDetector, type LoopKind } from "./loop-detector.js";
 import { Agent, Session, type SessionEvent, type TokenUsage } from "@openharness/core";
 
 /** State is scoped to a single user turn, including its follow-ups. */
@@ -55,8 +56,10 @@ const scope = "Review only the requested change. Use existing evidence first. Re
   "Do not modify anything or investigate unrelated issues. Report any incidental findings separately. Keep findings brief.";
 const callerCheck = "Check the saved change from a caller's perspective. Look for a concrete counterexample to the requested behavior. " + scope;
 const requirementsCheck = "Audit the saved solution against the original request. Identify any missing requirement or unverified claim. " + scope;
-const summary = "Give the user a concise final answer now. Summarize completed work, actual checks and outstanding issues. " +
-  "Mention any unfinished review. Separate unrelated findings. Do not call tools.";
+const summary = "Give the user one concise final answer to their original request. Lead with what you implemented, " +
+  "where it changed and how it behaves. Use the implementation reply as a draft and correct it using the review evidence. " +
+  "Briefly state actual checks and outstanding issues, including any unfinished review. Separate unrelated findings if any. " +
+  "Omit audit verdicts, review transcripts and empty sections. Do not call tools.";
 
 type Policy = "interactive" | "benchmark" | "none";
 
@@ -111,9 +114,10 @@ export async function* sendTurn(
   evidence: Evidence,
   signal?: AbortSignal,
   // Paired benchmarks save the workspace before review and replay it separately.
-  { captureBeforeReview = false, recoveryModel }: {
+  { captureBeforeReview = false, recoveryModel, onLoop }: {
     captureBeforeReview?: boolean;
     recoveryModel?: Agent["model"];
+    onLoop?: (kind: LoopKind) => void | Promise<void>;
   } = {},
 ): AsyncGenerator<SessionEvent> {
   const { agent } = session;
@@ -121,8 +125,10 @@ export async function* sendTurn(
     : agent.tools.readFile ? "interactive" : "benchmark";
   const originalPrompt = prompt;
   const trace = policy === "interactive" ? new ReviewTrace() : undefined;
+  const detector = onLoop && new LoopDetector();
   let checks = 0;
   const unfinished: string[] = [];
+  const draft: SessionEvent[] = [];
   let baseline: Session["messages"] | undefined;
   let current = session;
   let model = agent.model;
@@ -134,11 +140,30 @@ export async function* sendTurn(
     let finishReason: string | undefined;
     let failed = false;
     let turnFinished = false;
+    let answered = false;
     const offset = steps;
     for await (const event of current.send(prompt, { signal })) {
+      // Detect loops live, including in drafts and internal reviews.
+      const loop = detector?.observe(event);
+      if (loop && !signal?.aborted) await onLoop?.(loop);
       evidence.observe(event);
       if (!evidence.auditing) trace?.observe(event);
       if (event.type === "turn.start" && current !== session) continue;
+      // A step after a change can be progress before another tool or the
+      // implementation draft. Publish only one answer, even for tool-free reviews.
+      if (trace && (event.type === "text.delta" || event.type === "text.done")) {
+        if (evidence.review === "caller" || evidence.review === "final") continue;
+        if (evidence.review === "summary") {
+          if (event.text.trim()) answered = true;
+        } else if (trace.hasActivity && !evidence.declined && agent.maxSteps - steps >= 2) {
+          draft.push(event);
+          continue;
+        }
+      }
+      if (!evidence.auditing && draft.length && (event.type === "tool.start" || event.type === "error" ||
+          (event.type === "step.done" && event.finishReason !== "stop"))) {
+        yield* draft.splice(0);
+      }
       if (event.type === "error") failed = true;
       if (event.type === "step.start" || event.type === "step.done") {
         if (event.type === "step.start") steps++;
@@ -172,6 +197,7 @@ export async function* sendTurn(
           checks = reviews[kind];
         } catch {
           if (!signal?.aborted) {
+            yield* draft.splice(0);
             yield { type: "text.delta", text: "\n\nAutomatic review skipped. Check that local Ollama is running " +
               "at 127.0.0.1:11434 and run `ollama pull strands-decider`." };
           }
@@ -182,6 +208,10 @@ export async function* sendTurn(
       }
     }
     if (!next) {
+      if (!signal?.aborted && !answered) {
+        yield* draft;
+        if (baseline) yield { type: "text.delta", text: "\n\nNo final review summary was available." };
+      }
       if (done) yield done;
       if (turn) yield turn;
       return;

@@ -127,7 +127,9 @@ The agent checks its work during implementation. The harness reads back file wri
 | Localized behavior change | One check from a caller's perspective |
 | Substantial or sensitive change | Caller check and an independent check against the original requirements |
 
-Each review starts from the conversation after implementation and can only read files and list directories. The coding model uses one reserved, tool-free step to summarize completed work, unfinished checks and unrelated findings. With only two steps left, it can run one check and summarize. Classification itself does not consume a coding step. A [study of the classifier](bench/experiments/work-classification.md) describes cases it missed.
+Each review starts from the conversation after implementation and can only read files and list directories. The coding model uses one reserved, tool-free step to write a single answer that leads with what changed, followed by checks and remaining issues. Review notes stay in the model context. T3 Code shows tool activity and the final answer when you reopen a session.
+
+With only two steps left, the harness can run one check and summarize. Classification itself does not consume a coding step. A [study of the classifier](bench/experiments/work-classification.md) describes cases it missed.
 
 Strands receives short excerpts of the original request, completed edits and shell commands, plus shell exit codes. These excerpts can contain sensitive data even after redaction. The harness excludes tool output and model reasoning. If the local classifier fails, returns an invalid decision or takes longer than 20 seconds, the harness keeps the completed answer and displays an automatic review warning. Run `pnpm check:strands` to diagnose it.
 

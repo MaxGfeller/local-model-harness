@@ -17,16 +17,21 @@ import { harnessAgent } from "../src/acp.js";
 
 const { session } = methods.agent;
 
-function script(...steps: (string | { toolName: string; input: object })[]) {
+function textChunks(text?: string) {
+  return text === undefined ? [] : [
+    { type: "text-start" as const, id: "a" },
+    { type: "text-delta" as const, id: "a", delta: text },
+    { type: "text-end" as const, id: "a" },
+  ];
+}
+
+function script(...steps: (string | { toolName: string; input: object; progress?: string })[]) {
   return new MockLanguageModelV3({
     doStream: steps.map((step, i) => ({
       stream: simulateReadableStream({
         chunks: [
-          ...(typeof step === "string" ? [
-            { type: "text-start" as const, id: "a" },
-            { type: "text-delta" as const, id: "a", delta: step },
-            { type: "text-end" as const, id: "a" },
-          ] : [{
+          ...textChunks(typeof step === "string" ? step : step.progress),
+          ...(typeof step === "string" ? [] : [{
             type: "tool-call" as const, toolCallId: String(i),
             toolName: step.toolName, input: JSON.stringify(step.input),
           }]),
@@ -92,6 +97,13 @@ function strands(t: TestContext, choice: string) {
 }
 
 const write = { toolName: "writeFile", input: { filePath: "note", content: "hello" } };
+
+function answerAfterTools(updates: SessionUpdate[]) {
+  const lastTool = updates.findLastIndex(u => u.sessionUpdate === "tool_call_update");
+  return updates.slice(lastTool + 1).flatMap(u =>
+    u.sessionUpdate === "agent_message_chunk" && u.content.type === "text" ? [u.content.text] : [],
+  ).join("");
+}
 
 const implementation = {
   toolName: "writeFile",
@@ -162,13 +174,17 @@ test("ACP gives independent read-only checks a shared budget and reserves a tool
 test("a single line can receive two reviews and a large write can receive none", async t => {
   const model = script(write, "saved", "caller", "audit", "summary", implementation, "reformatted");
   const states = strands(t, "sensitive");
-  const { send } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }));
+  const { send, updates } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }));
   assert.equal((await send("Change access control")).stopReason, "end_turn");
+  assert.equal(answerAfterTools(updates), "summary");
+  assert.equal(updates.filter(u => u.sessionUpdate === "agent_thought_chunk").length, 2);
+  assert.match(JSON.stringify(model.doStreamCalls.at(-1)?.prompt), /saved.*caller.*audit.*Lead with what you implemented/);
   assert.equal(states.length, 1);
   assert.equal(model.doStreamCalls.length, 5);
   t.mock.restoreAll();
   const next = strands(t, "mechanical");
   assert.equal((await send("Reformat the code")).stopReason, "end_turn");
+  assert.equal(answerAfterTools(updates), "reformatted");
   assert.equal(next.length, 1);
   assert.equal(model.doStreamCalls.length, 7);
   assert.doesNotMatch(next[0]!, /Change access control|caller|summary/);
@@ -178,15 +194,51 @@ test("a localized change uses the remaining steps for one check and a final answ
   const states = strands(t, "localized");
   const read = { toolName: "readFile", input: { filePath: "note" } };
   const model = script(write, "saved", read, "checked", "summary");
-  const { send } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }), "5");
+  const { send, updates } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }), "5");
   const result = await send("Fix the validation rule");
   assert.equal(result.stopReason, "end_turn");
+  assert.deepEqual(updates.filter(u => u.sessionUpdate === "tool_call").map(u => u.name), ["writeFile", "readFile"]);
+  assert.equal(answerAfterTools(updates), "summary");
   assert.equal(states.length, 1);
   assert.equal(Reflect.get(result, "usage").outputTokens, 5);
   const last = model.doStreamCalls.at(-1)!;
   assert.equal(last.tools?.length ?? 0, 0);
   assert.match(JSON.stringify(last.prompt), /caller.*checked.*final answer/);
   assert.doesNotMatch(JSON.stringify(last.prompt), /Audit the saved solution|did not finish/);
+});
+
+test("an empty final answer falls back to the implementation with a warning", async t => {
+  strands(t, "localized");
+  const model = script(write, "Updated the note.", "Private review", "");
+  const { send, updates } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }));
+  assert.equal((await send("Update the note")).stopReason, "end_turn");
+  assert.equal(answerAfterTools(updates), "Updated the note.\n\nNo final review summary was available.");
+});
+
+test("loop detection still observes private review text", async t => {
+  strands(t, "localized");
+  const model = script(write, "Draft", "Internal check. ".repeat(64), "Updated the note.");
+  const { send, updates } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }));
+  await send("Update the note");
+  assert.match(answerAfterTools(updates), /Possible loop \(text\).*Updated the note/s);
+  assert.doesNotMatch(JSON.stringify(updates), /Internal check/);
+});
+
+test("ACP keeps implementation progress and review tools without exposing the audit", async t => {
+  strands(t, "substantial");
+  const read = { toolName: "readFile", input: { filePath: "note" } };
+  const model = script(write, { ...read, progress: "Checking the edit." }, "First draft",
+    "Caller verdict", { ...read, progress: "Reviewer notes" }, "Audit: PASS", "Updated the note and verified its contents.");
+  const { send, updates } = await connect(t, model, () => ({ outcome: { outcome: "selected", optionId: "allow" } }));
+  await send("Update the note");
+  const publicText = updates.filter(u => u.sessionUpdate === "agent_message_chunk").map(u => u.content);
+  assert.deepEqual(publicText.slice(1), [
+    { type: "text", text: "Checking the edit." },
+    { type: "text", text: "Updated the note and verified its contents." },
+  ]);
+  assert.equal(updates.filter(u => u.sessionUpdate === "tool_call_update").length, 3);
+  assert.doesNotMatch(JSON.stringify(updates), /First draft|Caller verdict|Reviewer notes|Audit: PASS|Summarizing/);
+  assert.match(JSON.stringify(model.doStreamCalls.at(-1)?.prompt), /First draft.*Caller verdict.*Audit: PASS/);
 });
 
 test("classifier failure warns once without losing the saved answer or falling back to size", async t => {
@@ -465,12 +517,13 @@ test("load replays public history and restores tool context, reviews and model a
   assert.deepEqual(users.map(u => u.content), [{ type: "text", text: "Save a note" }]);
   assert.deepEqual(replay.filter(u => u.sessionUpdate.startsWith("tool_call")),
     first.updates.filter(u => u.sessionUpdate.startsWith("tool_call")));
-  assert.match(JSON.stringify(replay), /saved.*checked.*reviewed.*summary/);
-  assert.doesNotMatch(JSON.stringify(replay), /client settings|Audit the saved solution/);
+  assert.equal(answerAfterTools(replay), "summary");
+  assert.doesNotMatch(JSON.stringify(replay), /client settings|Audit the saved solution|agent_thought_chunk/);
 
   await agent.request(session.prompt, { sessionId, prompt: [{ type: "text", text: "Follow up" }] });
   const input = JSON.stringify(model.doStreamCalls[0]?.prompt);
-  assert.match(input, /Save a note.*tool-call.*writeFile.*tool-result.*bytesWritten.*Audit the saved solution.*Follow up/);
+  assert.match(input, /Save a note.*tool-call.*writeFile.*tool-result.*bytesWritten/);
+  assert.match(input, /saved.*checked.*Audit the saved solution.*reviewed.*summary.*Follow up/);
   const third = await reconnect(t, historyDirectory, script("third"));
   await third.agent.request(session.load, params);
   assert.equal(third.replay.filter(u => u.sessionUpdate === "user_message_chunk").length, 2);
