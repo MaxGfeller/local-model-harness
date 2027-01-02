@@ -102,7 +102,7 @@ export function guidance({ home, config, codex, claude, project }: Locations): {
     }
   }
   const user = rules(codex, true) || rules(join(home, ".agents"), true) ||
-    rules(opencode, true) || rules(claude, true);
+    rules(opencode, true) || rules(claude, true) || configFile(join(home, "AGENTS.md"), true);
   const context = [
     "Follow applicable project instructions. More specific directories take precedence. " +
       "Before changing files in a subdirectory, read the file or list that directory for scoped instructions.",

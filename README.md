@@ -67,9 +67,9 @@ The [Agent Client Protocol](https://agentclientprotocol.com/) entry point runs o
 
 **Upgrading an existing provider?** Remove the old `--review-shadow` argument if present. You can also remove `HARNESS_REVIEW_SHADOW` from the environment. Run `pnpm build` and start a fresh provider process. Keep the coding model selected in T3 Code. The harness calls Strands automatically.
 
-**Check the thread's permission mode.** The agent requests approval for every write, edit, deletion, Bash command and web request. T3 Code can answer automatically, including in Full access. Host Bash can access files outside the workspace and the network. Stop cancels generation and pending approvals. Changes already made stay on disk.
+**Check the thread's permission mode.** The agent requests approval for every write, edit, deletion, Bash command, web request and MCP request. T3 Code can answer automatically, including in Full access. Host Bash can access files outside the workspace and the network. Stop cancels generation and pending approvals. Changes already made stay on disk.
 
-The ACP process supports text, text resources and model switching. It does not start client-supplied MCP servers or use OpenRouter. T3 Code manages its own thread history and may use a separate provider for features such as titles. Rebuild after source changes and start a fresh thread. For development, `pnpm --silent acp` runs the TypeScript source directly. Only ACP messages belong on stdout.
+The ACP process supports text, text resources, model switching and [MCP servers](#mcp-servers) supplied by the client. It uses Ollama for inference. T3 Code manages its own thread history and may use a separate provider for features such as titles. Rebuild after source changes and start a fresh thread. For development, `pnpm --silent acp` runs the TypeScript source directly. Only ACP messages belong on stdout.
 
 ### Resume a T3 Code conversation
 
@@ -78,6 +78,71 @@ Start a new thread after upgrading. The harness saves each completed turn, inclu
 When you stop an ACP turn, the harness keeps your request and finished tool results with an interruption marker. You can say “try again” after reconnecting. Partial replies, pending tools and approvals are discarded. File changes already made remain on disk. Failed requests and interruptions from before this upgrade cannot be recovered.
 
 **Prompts, model messages and tool output can contain sensitive data.** The harness stores them in plain text in `~/.local-model-harness/acp.sqlite` on the T3 Code server, with owner-only file permissions. Set `HARNESS_ACP_DIR` to an absolute directory in the provider's environment to change the location. Closing a session keeps the saved copy. ACP clients can list sessions with `session/list`, replay them with `session/load`, reconnect without replay with `session/resume` or remove the harness copy with `session/delete`.
+
+## Project instructions, skills and MCP
+
+Both the terminal and T3 Code discover these when they open a session. In a Git checkout, the harness checks each directory from the repository root down to the selected workspace. Outside Git it checks the selected directory. Paths below are relative to each of those directories or to the home directory of the user running the harness. Use `/clear` in the terminal or start a fresh ACP session to pick up configuration changes. Benchmarks skip this discovery.
+
+### AGENTS.md
+
+Put project conventions in `AGENTS.md`. For example, add “Run pnpm test before reporting a code change.” Each directory contributes its first nonempty file in this order — `AGENTS.override.md`, `AGENTS.md`, then `CLAUDE.md`. More specific instructions take precedence. Reading a file or listing a directory deeper in the workspace also returns the rules on that path. Bash commands alone cannot load nested rules.
+
+For personal instructions, the harness checks `~/.codex`, `~/.agents`, `~/.config/opencode`, then `~/.claude` in the same filename order, followed by `~/AGENTS.md`. The first match applies before project rules. This supports [Codex instruction overrides](https://developers.openai.com/codex/guides/agents-md/).
+
+### Agent Skills
+
+Save a skill as `.agents/skills/check-release/SKILL.md` to share it with the project or `~/.agents/skills/check-release/SKILL.md` to use it everywhere.
+
+```markdown
+---
+name: check-release
+description: Check the release version and changelog before publishing.
+---
+
+Compare the package version with the latest changelog heading.
+Report discrepancies and leave the files untouched.
+```
+
+Try “Use the $check-release skill.” The model sees names and descriptions. OpenHarness's `skill` tool loads the selected Markdown body and lists companion files. Scripts still require Bash approval. A project skill overrides a personal skill of the same name, and the nearest directory wins.
+
+- User folders include `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.gemini/skills`, `~/.copilot/skills`, `~/.config/opencode/skills` and `/etc/codex/skills`.
+- Project folders include `.github/skills`, [`.opencode/skills`](https://opencode.ai/docs/skills/), `.claude/skills`, `.codex/skills`, `.cursor/skills`, `.gemini/skills`, `.copilot/skills` and `.agents/skills`. Later folders win within a directory. Project discovery skips symlinks.
+
+### MCP servers
+
+Try “List the configured MCP server names without connecting” or “Use mcpListTools on docs and explain what it offers.” The model sees server names. `mcpListTools` connects to one server and returns tool schemas in pages of ten. `mcpCallTool` takes a server, a tool name and an arguments object. The harness requests permission for both operations and reuses connections within a session. The server can run local code or send data over the network **even when listing tools**. Inspect the referenced configuration file before approving a project server.
+
+Use existing configurations or put a file like this in `.mcp.json`, replacing the sample URL and executable with your own.
+
+```json
+{
+  "mcpServers": {
+    "docs": {
+      "type": "http",
+      "url": "https://example.org/mcp",
+      "headers": { "Authorization": "Bearer ${env:DOCS_TOKEN}" }
+    },
+    "local": { "command": "node", "args": ["tools/mcp-server.mjs"] }
+  }
+}
+```
+
+| Configuration | User | Project |
+| --- | --- | --- |
+| Shared JSON | `~/.mcp.json`, `~/.agents/mcp.json` | `.mcp.json`, `.agents/mcp.json` |
+| [Codex](https://developers.openai.com/codex/mcp/) | `~/.codex/config.toml` | `.codex/config.toml` |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | `~/.claude.json` including matching project entries, `~/.claude/{mcp,settings}.json` | `.mcp.json`, `.claude/{mcp,settings,settings.local}.json` |
+| Cursor and [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | `~/.cursor/mcp.json`, VS Code's user `mcp.json` | `.cursor/mcp.json`, `.vscode/mcp.json` |
+| OpenCode | `~/.config/opencode/opencode.json` or `.jsonc` | `opencode.json` or `opencode.jsonc` |
+| Gemini and Copilot | `~/.gemini/settings.json`, `~/.copilot/mcp-config.json` | `.gemini/settings.json` |
+
+The harness also reads Claude Desktop's `claude_desktop_config.json` in the platform app data folder. It respects `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `COPILOT_HOME` and `XDG_CONFIG_HOME` for the corresponding configuration paths.
+
+Project definitions override user defaults by server name. Within a project directory, `.mcp.json` wins over other project files, then matching local entries in `~/.claude.json` apply. Servers supplied by ACP at creation, load or resume take precedence. A server entry with `enabled: false` or `disabled: true` removes an earlier entry. Set `HARNESS_MCP=off` to disable all these servers. The built-in Exa tools have their own `HARNESS_WEB` switch.
+
+The harness supports stdio, Streamable HTTP and SSE tools. Project commands start in the project configuration's directory scope. User and ACP commands default to the selected workspace. Set environment variables in the harness process for `${VAR}`, `${env:VAR}`, `{env:VAR}` or Codex's `bearer_token_env_var`. Other clients' interactive sign-ins, OAuth tokens and permission decisions do not transfer. Use explicit credentials for servers that require them. MCP resources and prompt catalogs are outside this tool integration.
+
+**Only open trusted workspaces.** Project instructions, skill descriptions, server names, loaded skill content and tool results can reach the selected model provider. Tool results also enter saved ACP history. Keep secrets out of instructions, skill files and tool arguments.
 
 ## Research the web
 
@@ -100,7 +165,7 @@ Try asking “List the files here, read the README and suggest one small improve
 | --- | --- |
 | Enter / Ctrl+J | Send / insert a newline |
 | ↑ / ↓ | Browse prompt history |
-| y / n | Approve or decline the displayed change, command or web request |
+| y / n | Approve or decline the displayed change, command, web request or MCP request |
 | Esc or Ctrl+C during a turn | Stop generation and dismiss pending changes |
 | `/clear` | Start a fresh conversation in the same workspace |
 | `/exit` or Ctrl+C while idle | Close the terminal UI |

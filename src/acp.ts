@@ -3,19 +3,20 @@ import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import {
   agent, methods, PROTOCOL_VERSION, RequestError,
-  type AgentContext, type ContentBlock, type SessionConfigOption, type SessionUpdate,
+  type AgentContext, type McpServer, type ContentBlock, type SessionConfigOption, type SessionUpdate,
   type StopReason, type ToolCall, type ToolKind,
 } from "@agentclientprotocol/sdk";
 import type { Session, ToolCallInfo } from "@openharness/core";
 import type { LanguageModel, ModelMessage } from "ai";
 import { createSession, stepLimit } from "./agent.js";
 import { AcpHistory } from "./acp-history.js";
+import type { SessionMcp } from "./mcp.js";
 import { createModel, defaultModel } from "./model.js";
 import { Evidence, sendTurn } from "./verification.js";
 import { webLabel } from "./web.js";
 
 const kinds: Record<string, ToolKind> = {
-  skill: "read", bash: "execute", editFile: "edit", writeFile: "edit",
+  mcpListTools: "execute", mcpCallTool: "execute", skill: "read", bash: "execute", editFile: "edit", writeFile: "edit",
   deleteFile: "delete", readFile: "read", listFiles: "read",
   webSearch: "search", webFetch: "fetch",
 };
@@ -104,6 +105,7 @@ class Turn {
     readonly client: AgentContext,
     requestSignal: AbortSignal,
     readonly t3: boolean,
+    readonly mcp: SessionMcp,
   ) {
     this.signal = AbortSignal.any([this.controller.signal, requestSignal]);
   }
@@ -160,6 +162,7 @@ class Turn {
     let entry = this.calls.get(call.toolCallId);
     if (!entry) {
       const tool = describeTool(this.directory, call);
+      tool.title = this.mcp.preview(call) ?? tool.title;
       entry = { tool, sent: this.update({ sessionUpdate: "tool_call", ...tool }) };
       this.calls.set(call.toolCallId, entry);
     }
@@ -272,7 +275,8 @@ interface Conversation {
   revision: number;
   directory: string;
   model: string;
-  session: Session;
+  session: ReturnType<typeof createSession>;
+  servers: McpServer[];
   turn?: Turn;
 }
 
@@ -309,22 +313,22 @@ export function harnessAgent(options: HarnessOptions = {}) {
     }];
   }
 
-  function create(sessionId: string, directory: string, model: string, revision = 0) {
+  function create(sessionId: string, directory: string, model: string, servers: McpServer[] = [], revision = 0) {
     const state: Conversation = {
-      sessionId, directory, model, revision,
+      sessionId, directory, model, revision, servers,
       session: createSession(directory, modelFor(model),
-        call => state.turn?.approve(call) ?? false, maxSteps),
+        call => state.turn?.approve(call) ?? false, maxSteps, servers),
     };
     return state;
   }
 
-  async function restore(sessionId: string, cwd: string, client?: AgentContext) {
+  async function restore(sessionId: string, cwd: string, servers?: McpServer[], client?: AgentContext) {
     if (conversations.get(sessionId)?.turn || loading.has(sessionId))
       throw RequestError.invalidRequest(undefined, "Session is busy.");
     const directory = workspace(cwd);
     const saved = history.load(sessionId, directory);
     const model = models.includes(saved.model) ? saved.model : initialModel;
-    const state = create(sessionId, directory, model, saved.revision);
+    const state = create(sessionId, directory, model, servers, saved.revision);
     state.session.messages = saved.messages;
     loading.add(sessionId);
     try {
@@ -333,6 +337,7 @@ export function harnessAgent(options: HarnessOptions = {}) {
           await client.notify(methods.client.session.update, { sessionId, update, _meta: { isReplay: true } });
         }
       }
+      await conversations.get(sessionId)?.session.mcp.close();
       conversations.set(sessionId, state);
       return { configOptions: modelOptions(model) };
     } finally {
@@ -342,13 +347,22 @@ export function harnessAgent(options: HarnessOptions = {}) {
 
   const { session } = methods.agent;
   return agent({ name: "local-model-harness" })
-    .onConnect(connection => { void connection.closed.then(() => history.close()); })
+    .onConnect(connection => {
+      void connection.closed.then(() => {
+        for (const state of conversations.values()) {
+          state.turn?.controller.abort();
+          void state.session.mcp.close();
+        }
+        history.close();
+      });
+    })
     .onRequest(methods.agent.initialize, ({ params }) => {
       t3 = params.clientInfo?.name === "t3-code";
       return {
         protocolVersion: PROTOCOL_VERSION,
         agentInfo: { name: "local-model-harness", title: "Local Model Harness", version: "0.1.0" },
         agentCapabilities: {
+          mcpCapabilities: { http: true, sse: true },
           promptCapabilities: { embeddedContext: true },
           loadSession: true,
           sessionCapabilities: { close: {}, list: {}, resume: {}, delete: {} },
@@ -356,20 +370,21 @@ export function harnessAgent(options: HarnessOptions = {}) {
         authMethods: [],
       };
     })
-    .onRequest(session.new, ({ params: { cwd } }) => {
+    .onRequest(session.new, ({ params: { cwd, mcpServers } }) => {
       const sessionId = randomUUID();
-      conversations.set(sessionId, create(sessionId, workspace(cwd), initialModel));
+      conversations.set(sessionId, create(sessionId, workspace(cwd), initialModel, mcpServers));
       return { sessionId, configOptions: modelOptions(initialModel) };
     })
     .onRequest(session.list, ({ params }) => ({
       sessions: history.list(params.cwd == null ? undefined : workspace(params.cwd)),
     }))
-    .onRequest(session.load, ({ params, client }) => restore(params.sessionId, params.cwd, client))
-    .onRequest(session.resume, ({ params }) => restore(params.sessionId, params.cwd))
+    .onRequest(session.load, ({ params, client }) => restore(params.sessionId, params.cwd, params.mcpServers, client))
+    .onRequest(session.resume, ({ params }) => restore(params.sessionId, params.cwd, params.mcpServers))
     .onRequest(session.delete, ({ params: { sessionId } }) => {
       if (loading.has(sessionId) || conversations.get(sessionId)?.turn)
         throw RequestError.invalidRequest(undefined, "Session is busy.");
       history.delete(sessionId);
+      void conversations.get(sessionId)?.session.mcp.close();
       conversations.delete(sessionId);
       return {};
     })
@@ -379,10 +394,11 @@ export function harnessAgent(options: HarnessOptions = {}) {
       if (configId !== "model" || typeof value !== "string" || !models.includes(value))
         throw RequestError.invalidParams(undefined, "Unknown model or option.");
       if (state.model !== value) {
-        const next = create(sessionId, state.directory, value);
+        const next = create(sessionId, state.directory, value, state.servers);
         if (state.revision) next.revision = history.save(state, value);
         next.session.messages = state.session.messages;
         conversations.set(sessionId, next);
+        void state.session.mcp.close();
       }
       return { configOptions: modelOptions(value) };
     })
@@ -392,7 +408,7 @@ export function harnessAgent(options: HarnessOptions = {}) {
       const text = promptText(prompt);
       history.check(state);
       const before = state.session.messages;
-      const turn = new Turn(state.directory, sessionId, client, signal, t3);
+      const turn = new Turn(state.directory, sessionId, client, signal, t3, state.session.mcp);
       for (const content of visiblePrompt(prompt, t3))
         turn.updates.push({ sessionUpdate: "user_message_chunk", content });
       state.turn = turn;
@@ -418,9 +434,11 @@ export function harnessAgent(options: HarnessOptions = {}) {
       }
     })
     .onNotification(session.cancel, ({ params }) => conversations.get(params.sessionId)?.turn?.controller.abort())
-    .onRequest(session.close, ({ params }) => {
-      get(params.sessionId).turn?.controller.abort();
+    .onRequest(session.close, async ({ params }) => {
+      const state = get(params.sessionId);
+      state.turn?.controller.abort();
       conversations.delete(params.sessionId);
+      await state.session.mcp.close();
       return {};
     });
 }

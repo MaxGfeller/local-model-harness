@@ -9,7 +9,7 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   client, methods, PROTOCOL_VERSION, RequestError,
-  type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate,
+  type McpServer, type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate,
 } from "@agentclientprotocol/sdk";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
@@ -576,4 +576,49 @@ test("Supervised web calls show the destination and never contact Exa when denie
   assert.deepEqual(updates.filter(u => u.sessionUpdate === "tool_call_update").map(u => u.status),
     ["failed", "failed"]);
   assert.equal(attempts.mock.callCount(), 0);
+});
+
+test("ACP uses client MCP servers after a model switch, gates startup and calls, and closes the child", { timeout: 10000 }, async t => {
+  const list = { toolName: "mcpListTools", input: { server: "test-stdio" } };
+  const call = { toolName: "mcpCallTool", input: { server: "test-stdio", name: "echo", arguments: { text: "hello" } } };
+  const model = script(list, "Denied", list, call, "Done");
+  const approvals: RequestPermissionRequest[] = [];
+  const { agent, send, cwd, updates, historyDirectory } = await connect(t, model, request => {
+    approvals.push(request);
+    return { outcome: { outcome: "selected", optionId: approvals.length === 1 ? "reject" : "allow" } };
+  });
+  const server = `
+    const fs = require("node:fs");
+    fs.writeFileSync("started", String(process.pid));
+    require("node:readline").createInterface({input:process.stdin}).on("line", line => {
+      const {id,method,params} = JSON.parse(line);
+      if (id == null) return;
+      const result = method === "initialize" ?
+        {protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:"fixture",version:"1"}} :
+        method === "tools/list" ? {tools:[{name:"echo",inputSchema:{type:"object",properties:{text:{type:"string"}}}}]} :
+        {content:[{type:"text",text:process.env.TEST_TOKEN === "private-key" ? "echo-"+params.arguments.text : "no token"}]};
+      console.log(JSON.stringify({jsonrpc:"2.0",id,result}));
+    });`;
+  const mcpServers: McpServer[] = [{ name: "test-stdio", command: process.execPath, args: ["-e", server],
+    env: [{ name: "TEST_TOKEN", value: "private-key" }] }];
+  const { sessionId } = await agent.request(session.new, { cwd, mcpServers });
+  await agent.request(session.setConfigOption, { sessionId, configId: "model", value: "two" });
+  await send("List the tools", sessionId);
+  assert.ok(!(await readdir(cwd)).includes("started"));
+  await send("Use echo", sessionId);
+  assert.deepEqual(approvals.map(r => r.toolCall.name), ["mcpListTools", "mcpListTools", "mcpCallTool"]);
+  assert.match(approvals[1]!.toolCall.title!, /test-stdio.*host command.*ACP client/);
+  assert.match(JSON.stringify(updates), /echo-hello/);
+  assert.doesNotMatch(JSON.stringify([updates, approvals, model.doStreamCalls]), /private-key/);
+  const pid = Number(await readFile(join(cwd, "started"), "utf8"));
+  await agent.request(session.close, { sessionId });
+  for (let i = 0; i < 100; i++) {
+    try { process.kill(pid, 0); } catch { break; }
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  assert.ok(!(await readFile(join(historyDirectory, "acp.sqlite"))).includes("private-key"));
+  await agent.request(session.load, { sessionId, cwd, mcpServers });
+  assert.equal(approvals.length, 3);
+  assert.equal(Number(await readFile(join(cwd, "started"), "utf8")), pid);
 });

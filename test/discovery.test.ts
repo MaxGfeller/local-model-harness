@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 import { MockLanguageModelV3 } from "ai/test";
 import { createFixtureSession, createSession, createTerminalSession } from "../src/agent.js";
 import { guidance, locations } from "../src/discovery.js";
+import { discoverServers, resolveServer } from "../src/mcp-config.js";
 
 async function fixture(t: TestContext) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "harness-config-")));
@@ -85,4 +86,63 @@ test("project links cannot smuggle unrelated data into the prompt or the skill c
   const { context, tools } = guidance(locations(cwd));
   assert.doesNotMatch(context, /sensitive/);
   assert.doesNotMatch(tools.skill?.description ?? "", /hidden/);
+});
+
+test("default MCP files merge from user to project to ACP, with opt-outs and environment references", async t => {
+  const { home, project, cwd } = await fixture(t);
+  await put(join(home, ".codex/config.toml"), `
+    [mcp_servers.docs]
+    url = "https://example.com/mcp"
+    bearer_token_env_var = "HOME"
+    disabled_tools = ["remove"]
+    [mcp_servers.shadow]
+    command = "global"
+    [mcp_servers.disabled]
+    command = "no"
+    enabled = false
+  `);
+  await put(join(home, ".cursor/mcp.json"), '{"mcpServers":{"ignored":{"command":"global"}}}');
+  await put(join(home, ".claude/.claude.json"), JSON.stringify({ projects: {
+    [project]: { mcpServers: { local: { command: "local" } } },
+    [home]: { mcpServers: { unrelated: { command: "no" } } },
+  } }));
+  await put(join(project, ".mcp.json"), JSON.stringify({ mcpServers: {
+    ignored: { disabled: true }, shadow: { command: "project" },
+    project: { command: "node", args: ["server.js", "${workspaceFolder}"], env: { TEST: "${env:HOME}" } },
+  } }));
+  await put(join(cwd, "opencode.jsonc"), '{"mcp":{"lint":{"type":"local","command":["runner","check"]}}}');
+  await put(join(cwd, ".vscode/mcp.json"), '{"servers":{/* test */"code":{"type":"sse","url":"https://example.com/sse"},}}');
+  await put(join(cwd, ".cursor/mcp.json"), "{ bad }");
+  const paths = locations(cwd);
+  const servers = discoverServers(paths, [{ name: "shadow", type: "http", url: "https://localhost/mcp", headers: [] }]);
+  assert.deepEqual([...servers.keys()].sort(), ["code", "docs", "lint", "local", "project", "shadow"]);
+  assert.equal(servers.get("shadow")!.source, "ACP client");
+  assert.equal(servers.get("code")!.config.type, "sse");
+  assert.deepEqual(servers.get("lint")!.config, { type: "stdio", command: "runner", args: ["check"], cwd, env: {} });
+  assert.deepEqual(resolveServer(servers.get("project")!, cwd), {
+    type: "stdio", command: "node", args: ["server.js", cwd], cwd: project, env: { TEST: home },
+  });
+  assert.deepEqual(resolveServer(servers.get("docs")!, cwd), {
+    type: "http", url: "https://example.com/mcp", headers: { Authorization: "Bearer " + home },
+  });
+  const session = createSession(cwd, model, () => false);
+  const preview = session.mcp.preview({ toolName: "mcpListTools", input: { server: "docs" }, toolCallId: "1" });
+  assert.match(preview!, /uses HOME/);
+  assert.doesNotMatch(preview!, /Bearer/);
+  assert.ok(session.agent.tools?.mcpListTools && session.agent.tools.mcpCallTool);
+  assert.equal(createFixtureSession(cwd, model).agent.tools?.mcpListTools, undefined);
+  assert.equal(createTerminalSession(model, async () => assert.fail()).agent.tools?.mcpCallTool, undefined);
+});
+
+test("HARNESS_MCP=off disables local discovery and client-provided servers", async t => {
+  const { cwd } = await fixture(t);
+  await put(join(cwd, ".mcp.json"), '{"mcpServers":{"docs":{"command":"test"}}}');
+  const old = process.env.HARNESS_MCP;
+  process.env.HARNESS_MCP = "off";
+  t.after(() => { if (old == null) delete process.env.HARNESS_MCP; else process.env.HARNESS_MCP = old; });
+  const active = createSession(cwd, model, () => true, 5, [
+    { type: "http", name: "remote", url: "https://example.invalid", headers: [] },
+  ]);
+  assert.equal(active.agent.tools?.mcpListTools, undefined);
+  assert.equal(active.agent.tools?.mcpCallTool, undefined);
 });

@@ -69,7 +69,7 @@ export function startTerminal(
     const decision = queue.then(() => {
       if (!current || current.signal.aborted || current !== turn) return false;
       return new Promise<boolean>((resolve) => {
-        const preview = changePreview(call);
+        const preview = changePreview(call, session.mcp.preview(call));
         controls.addChild(preview);
         ui.requestRender();
         answer = (allowed) => {
@@ -144,10 +144,16 @@ export function startTerminal(
     }
   }
 
+  function stop() {
+    void session.mcp.close();
+    ui.stop();
+  }
+
   editor.onSubmit = (prompt) => {
     if (!prompt || turn) return;
-    if (prompt === "/exit") return ui.stop();
+    if (prompt === "/exit") return stop();
     if (prompt === "/clear") {
+      void session.mcp.close();
       session = createSession(directory, model, confirmChange, maxSteps);
       transcript.clear();
       ui.requestRender();
@@ -169,7 +175,7 @@ export function startTerminal(
       return { consume: true };
     }
     if (interrupt || matchesKey(key, "ctrl+d")) {
-      ui.stop();
+      stop();
       return { consume: true };
     }
     return undefined;

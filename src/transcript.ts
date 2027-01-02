@@ -8,6 +8,7 @@ import {
 import type { SessionEvent, ToolCallInfo } from "@openharness/core";
 import chalk from "chalk";
 import { accent, markdownTheme, muted } from "./theme.js";
+import { mcpLabel } from "./mcp.js";
 import { webLabel } from "./web.js";
 
 // Keep terminal control codes from model output and file contents out of the UI.
@@ -23,6 +24,8 @@ function diffLine(value: unknown, prefix: string) {
 }
 
 function toolLabel({ toolName, input }: ToolCallInfo) {
+  const mcp = mcpLabel({ toolName, input });
+  if (mcp) return plain(mcp);
   if (toolName === "skill") return "Skill  " + plain(String((input as { name?: string })?.name));
   const web = webLabel(toolName, input);
   if (web) return plain(web);
@@ -33,7 +36,11 @@ function toolLabel({ toolName, input }: ToolCallInfo) {
   return `${toolName}  ${chalk.bold(path)}`;
 }
 
-export function changePreview(call: ToolCallInfo) {
+export function changePreview(call: ToolCallInfo, mcp = mcpLabel(call)) {
+  if (mcp) {
+    const question = "Allow this MCP request? It can run host code or contact a server.  y yes  ·  n no";
+    return new Text([plain(mcp), plain(JSON.stringify(call.input)), chalk.yellow(question)].join("\n"), 1, 1);
+  }
   const args = call.input as Record<string, unknown>;
   const web = webLabel(call.toolName, call.input);
   if (web) {
