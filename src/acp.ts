@@ -15,7 +15,7 @@ import { Evidence, sendTurn } from "./verification.js";
 import { webLabel } from "./web.js";
 
 const kinds: Record<string, ToolKind> = {
-  bash: "execute", editFile: "edit", writeFile: "edit",
+  skill: "read", bash: "execute", editFile: "edit", writeFile: "edit",
   deleteFile: "delete", readFile: "read", listFiles: "read",
   webSearch: "search", webFetch: "fetch",
 };
@@ -25,6 +25,7 @@ function describeTool(directory: string, { toolName, input }: ToolCallInfo): Too
   const path = args?.filePath ?? args?.dirPath;
   const absolute = typeof path === "string" ? resolve(directory, path) : undefined;
   const title = webLabel(toolName, input) ?? (toolName === "bash" ? "Host Bash: " + args?.command
+    : toolName === "skill" ? "Load skill " + args?.name
     : [toolName, path ?? ".", args?.replaceAll && "(replace all)"].filter(Boolean).join(" "));
   const tool: ToolCall = {
     toolCallId: randomUUID(), name: toolName, title, kind: kinds[toolName] ?? "other",

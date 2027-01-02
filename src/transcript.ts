@@ -23,6 +23,7 @@ function diffLine(value: unknown, prefix: string) {
 }
 
 function toolLabel({ toolName, input }: ToolCallInfo) {
+  if (toolName === "skill") return "Skill  " + plain(String((input as { name?: string })?.name));
   const web = webLabel(toolName, input);
   if (web) return plain(web);
   if (toolName === "bash" || toolName === "verify")

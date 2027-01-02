@@ -33,6 +33,7 @@
     "@openharness/core": "0.7.0",
     "ai": "6",
     "chalk": "5",
+    "yaml": "^2.9.1",
     "zod": "4"
   },
   "devDependencies": {

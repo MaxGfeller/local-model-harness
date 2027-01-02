@@ -1,9 +1,10 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { readFile, unlink } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { createFsTools, NodeFsProvider } from "@openharness/core";
 import { tool } from "ai";
 import { z } from "zod";
+import { nestedRules } from "./discovery.js";
 import { toolOutput } from "./tool-output.js";
 
 /**
@@ -48,7 +49,7 @@ class Workspace extends NodeFsProvider {
   }
 }
 
-export function createWorkspaceTools(directory: string, mode = toolOutput()) {
+export function createWorkspaceTools(directory: string, mode = toolOutput(), scoped = false) {
   const fs = new Workspace({ cwd: realpathSync(directory) });
   const compact = mode === "compact";
   // Allow one full OpenHarness line (2,000 characters, even in UTF-8) so
@@ -60,17 +61,23 @@ export function createWorkspaceTools(directory: string, mode = toolOutput()) {
   // keeping its original one-based offsets and continuation instructions.
   const readFile: typeof tools.readFile = {
     ...tools.readFile,
-    execute(input, options) {
+    async execute(input, options) {
       const page = compact ? { ...input, limit: Math.min(input.limit ?? 120, 120) } : input;
-      return tools.readFile.execute!(page, options);
+      const result = await tools.readFile.execute!(page, options);
+      if (Symbol.asyncIterator in result) throw new Error("Expected a single file tool result.");
+      const instructions = scoped && nestedRules(fs.resolvePath("."), dirname(fs.resolvePath(input.filePath)));
+      return instructions ? { ...result, instructions } : result;
     },
   };
 
   const listFiles: typeof tools.listFiles = {
     ...tools.listFiles,
-    execute(input, options) {
+    async execute(input, options) {
       const page = compact ? { ...input, limit: Math.min(input.limit ?? 48, 48) } : input;
-      return tools.listFiles.execute!(page, options);
+      const result = await tools.listFiles.execute!(page, options);
+      if (Symbol.asyncIterator in result) throw new Error("Expected a single file tool result.");
+      const instructions = scoped && nestedRules(fs.resolvePath("."), fs.resolvePath(input.dirPath ?? "."));
+      return instructions ? { ...result, instructions } : result;
     },
   };
 
